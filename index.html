@@ -377,6 +377,9 @@
   const NEB_ROWS = 125;
   const NEB_W = 8.4;
   const NEB_H = 5.25;
+  const NEB_PHI_MAX = 1.20;
+  const PAN_COLS = 150;
+  const PAN_ROWS = 75;
 
   const NEBULAE = [
     {
@@ -816,13 +819,15 @@
 
         const u = (i + 0.5) / NEB_COLS;
         const v = (j + 0.5) / NEB_ROWS;
-        const x = (u - 0.5) * NEB_W;
-        const y = (0.5 - v) * NEB_H;
-        const z = nebulaDepth(shape, u, v, lum, seed);
+        const theta = (u - 0.5) * Math.PI * 2.0;
+        const phi = (0.5 - v) * NEB_PHI_MAX;
+        const depth = nebulaDepth(shape, u, v, lum, seed);
+        const radius = 8.4 + depth * 0.65 + (seed - 0.5) * 0.22;
+        const cp = Math.cos(phi);
 
-        positions[k * 3] = x;
-        positions[k * 3 + 1] = y;
-        positions[k * 3 + 2] = z;
+        positions[k * 3] = Math.cos(theta) * cp * radius;
+        positions[k * 3 + 1] = Math.sin(phi) * radius;
+        positions[k * 3 + 2] = Math.sin(theta) * cp * radius;
 
         const avg = (r + g + b) / 3;
         colors[k * 3] = Math.min(1, avg + (r - avg) * 1.08);
@@ -864,6 +869,7 @@
   uniform float uPitch;
   uniform float uDist;
   uniform float uPalette;
+  uniform float uInside;
 
   out vec2 vCorner;
   flat out float vGlyph;
@@ -873,12 +879,24 @@
   vec3 prism(float x){ return 0.55 + 0.45 * cos(6.28318 * (fract(x) + vec3(0.0, 0.33, 0.67))); }
 
   void main(){
-    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
-    vec3 fwd = normalize(-ro);
-    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-    vec3 up = cross(right, fwd);
-    vec3 d = aPos - ro;
-    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec3 fwd, right, up, vp;
+    if (uInside > 0.5) {
+      fwd = normalize(vec3(
+        cos(uPitch) * cos(uYaw),
+        sin(uPitch),
+        cos(uPitch) * sin(uYaw)
+      ));
+      right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      up = cross(right, fwd);
+      vp = vec3(dot(right, aPos), dot(up, aPos), dot(-fwd, aPos));
+    } else {
+      vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
+      fwd = normalize(-ro);
+      right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      up = cross(right, fwd);
+      vec3 d = aPos - ro;
+      vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    }
     vec4 clip = uProj * vec4(vp, 1.0);
     if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
 
@@ -1338,36 +1356,36 @@
       sin(uTime * 0.23 + aSeed * 7.0)
     ) * 0.012;
     p *= 1.0 + 0.010 * sin(uTime * 0.45);
-    p.z += (1.0 - uIntro) * (aSeed - 0.5) * 3.5;
+    p += normalize(p + vec3(0.001)) * (1.0 - uIntro) * (0.8 + aSeed * 3.0);
 
-    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
-    vec3 fwd = normalize(-ro);
+    vec3 fwd = normalize(vec3(
+      cos(uPitch) * cos(uYaw),
+      sin(uPitch),
+      cos(uPitch) * sin(uYaw)
+    ));
     vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
     vec3 up = cross(right, fwd);
-    vec3 d = p - ro;
-    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec3 vp = vec3(dot(right, p), dot(up, p), dot(-fwd, p));
     vec4 clip = uProj * vec4(vp, 1.0);
     if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
 
     float tw = 0.88 + 0.12 * sin(uTime * 1.6 + aSeed * 35.0);
     vec3 col = aColor * (1.04 + 0.16 * tw) * (0.90 + 0.10 * aSeed);
     col *= 1.0 + uFlare * 0.25;
-    col *= clamp(0.82 + p.z * 0.07, 0.65, 1.15);
+    col *= clamp(0.85 + (8.4 - length(p)) * 0.04, 0.72, 1.08);
 
     vGlyph = aGlyph;
     vColor = col;
     vCorner = aCorner;
 
     float luma = dot(aColor, vec3(0.299, 0.587, 0.114));
-    float size = (0.64 + 0.72 * luma) * clamp(1.0 + p.z * 0.055, 0.72, 1.28);
-    if (uGlow > 0.5) size = 1.90;
+    float size = (1.20 + 1.10 * luma) * clamp(8.4 / max(length(p), 0.001), 0.82, 1.20);
+    if (uGlow > 0.5) size = 2.40;
     clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
     gl_Position = clip;
 
-    vec2 nuv = vec2(aPos.x / ${NEB_W.toFixed(2)} + 0.5, aPos.y / ${NEB_H.toFixed(2)} + 0.5);
-    float edge =
-      smoothstep(0.0, 0.17, nuv.x) * (1.0 - smoothstep(0.83, 1.0, nuv.x)) *
-      smoothstep(0.0, 0.15, nuv.y) * (1.0 - smoothstep(0.85, 1.0, nuv.y));
+    float yfrac = abs(p.y) / max(length(p), 0.001);
+    float edge = 1.0 - smoothstep(0.66, 0.80, yfrac);
     vAlpha = uIntro * edge * step(0.020, luma);
   }
   `;
@@ -1397,6 +1415,86 @@
   }
   `;
 
+  const panoramaFS = `#version 300 es
+  precision highp float;
+
+  uniform sampler2D uNebula;
+  uniform sampler2D uAtlas;
+  uniform vec2 uRes;
+  uniform vec2 uGrid;
+  uniform vec2 uCell;
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uFlare;
+  uniform float uAspect;
+  uniform float uPhi;
+  uniform float uUOffset;
+
+  out vec4 outColor;
+
+  float tri(float x){
+    x = fract(x);
+    return 1.0 - abs(2.0 * x - 1.0);
+  }
+
+  float hash21(vec2 p){
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  void main(){
+    vec2 cell = min(floor(gl_FragCoord.xy / uCell), uGrid - 1.0);
+    vec2 f = fract(gl_FragCoord.xy / uCell);
+    vec2 center = (cell + 0.5) * uCell;
+    vec2 ndc = (center / uRes - 0.5) * 2.0;
+
+    vec3 fwd = normalize(vec3(
+      cos(uPitch) * cos(uYaw),
+      sin(uPitch),
+      cos(uPitch) * sin(uYaw)
+    ));
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+
+    const float tanHalf = 0.70;
+    vec3 dir = normalize(fwd + right * (ndc.x * uAspect * tanHalf) + up * (ndc.y * tanHalf));
+
+    float theta = atan(dir.z, dir.x);
+    float phi = asin(clamp(dir.y, -1.0, 1.0));
+    float u = tri(theta / 6.28318530718 * 3.0 + 0.25 + uUOffset);
+    float v = 0.5 + phi / (2.0 * uPhi);
+    float band = smoothstep(0.0, 0.06, v) * (1.0 - smoothstep(0.94, 1.0, v));
+
+    vec3 col = texture(uNebula, vec2(u, clamp(v, 0.0, 1.0))).rgb;
+    col = min(vec3(1.0), pow(col, vec3(0.92)) * 1.45);
+    col *= 1.0 + uFlare * 0.20;
+    col *= 0.97 + 0.03 * sin(uTime * 1.8 + hash21(cell) * 40.0);
+
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    float idx = lum < 0.025
+      ? 0.0
+      : 4.0 + floor(clamp(pow(lum, 0.80) * 8.0 + hash21(cell + 7.0) * 0.9, 0.0, 8.0));
+    vec2 q = gl_FragCoord.xy / uRes - 0.5;
+    col *= 1.0 - 0.35 * smoothstep(0.30, 0.78, length(q));
+
+    float a = 0.0;
+    if (idx > 0.5) {
+      vec2 uv = vec2(
+        (idx + 0.5 + (f.x - 0.5) * 0.92) / 13.0,
+        0.5 + (f.y - 0.5) * 0.92
+      );
+      a = texture(uAtlas, uv).a;
+      a = smoothstep(0.22, 0.78, a);
+    }
+    a *= band * uIntro;
+    if (a < 0.01) discard;
+    outColor = vec4(min(col, vec3(1.5)) * a * 1.35, 1.0);
+  }
+  `;
+
   /* ------------------------------------------------------------------ */
   /* GL setup                                                            */
   /* ------------------------------------------------------------------ */
@@ -1421,13 +1519,14 @@
     return p;
   }
 
-  let starProgram, knotProgram, swarmProgram, auroraProgram, nebulaProgram;
+  let starProgram, knotProgram, swarmProgram, auroraProgram, nebulaProgram, panoramaProgram;
   try {
     starProgram = link(starVS, starFS);
     knotProgram = link(knotVS, knotFS);
     swarmProgram = link(swarmVS, swarmFS);
     auroraProgram = link(auroraVS, auroraFS);
     nebulaProgram = link(nebulaVS, nebulaFS);
+    panoramaProgram = link(fullscreenVS, panoramaFS);
   } catch (err) {
     fail('GPU program error\n\n' + err.message);
     return;
@@ -1439,11 +1538,12 @@
     return out;
   }
 
-  const starU = locs(starProgram, ['uProj','uRes','uCell','uTime','uIntro','uYaw','uPitch','uDist','uPalette','uAtlas']);
+  const starU = locs(starProgram, ['uProj','uRes','uCell','uTime','uIntro','uYaw','uPitch','uDist','uPalette','uInside','uAtlas']);
   const knotU = locs(knotProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
   const swarmU = locs(swarmProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uFrom','uTo','uMorph','uAtlas','uGlowTex']);
   const auroraU = locs(auroraProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
   const nebulaU = locs(nebulaProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uAtlas','uGlowTex']);
+  const panoramaU = locs(panoramaProgram, ['uNebula','uAtlas','uRes','uGrid','uCell','uTime','uIntro','uYaw','uPitch','uFlare','uAspect','uPhi','uUOffset']);
 
   /* ------------------------------------------------------------------ */
   /* textures                                                            */
@@ -1573,7 +1673,19 @@
   /* nebula textures                                                     */
   /* ------------------------------------------------------------------ */
 
-  const nebulaVAOs = new Array(NEBULAE.length).fill(null);
+  const nebulaTextures = new Array(NEBULAE.length).fill(null);
+  const panoramaVAO = gl.createVertexArray();
+  {
+    const buf = gl.createBuffer();
+    gl.bindVertexArray(panoramaVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1, 1, -1, -1, 1, 1, 1
+    ]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+  }
   let nebulaReady = false;
   let nebulaLoading = false;
   let nebulaError = null;
@@ -1587,25 +1699,32 @@
     });
   }
 
+  function makeNebulaTexture(img) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    return tex;
+  }
+
   async function loadNebulae() {
     if (nebulaLoading || nebulaReady) return;
     nebulaLoading = true;
     await Promise.all(NEBULAE.map(async (n, i) => {
       try {
         const img = await loadNebulaImage(n.file);
-        const d = buildNebulaData(img, n.shape);
-        nebulaVAOs[i] = makeVAO([
-          { loc: 1, data: d.positions, size: 3 },
-          { loc: 2, data: d.colors, size: 3 },
-          { loc: 3, data: d.seeds, size: 1 },
-          { loc: 4, data: d.glyphs, size: 1 }
-        ]);
+        nebulaTextures[i] = makeNebulaTexture(img);
       } catch (err) {
         console.warn(err.message);
       }
     }));
     nebulaLoading = false;
-    nebulaReady = nebulaVAOs.some(Boolean);
+    nebulaReady = nebulaTextures.some(Boolean);
     if (!nebulaReady) {
       nebulaError = 'Nebula images could not be loaded.';
       console.warn(nebulaError);
@@ -1654,10 +1773,10 @@
       kicker: 'Deep field · Object 005',
       desc: 'Carina · NGC 3372 · 7,500 ly',
       meta: 'CARINA <span class="cyan">/</span> CARINA <span class="cyan">/</span> NASA / ESA / CSA / STScI',
-      status: 'True color · 3D morphological study',
-      rest: 'Nebula drifting',
-      count: NEB_COLS * NEB_ROWS,
-      dist: 10.4
+      status: 'Inside the nebula · true color',
+      rest: 'Nebula surrounding',
+      count: PAN_COLS * PAN_ROWS,
+      dist: 0.0
     }
   };
 
@@ -1767,11 +1886,11 @@
     meta1El.innerHTML = `${n.constellation.toUpperCase()} <span class="cyan">/</span> ${n.credit}`;
     glyphCountEl.textContent = MODES.nebula.count.toLocaleString('en-US');
     statusEl.textContent = nebulaReady
-      ? 'True color · 3D morphological study'
+      ? 'Inside the nebula · true color'
       : 'Sampling photons from the archive…';
     modeEl.textContent = state.paused
       ? 'Time frozen'
-      : (nebulaReady ? 'Nebula drifting' : 'Sampling photons…');
+      : (nebulaReady ? 'Nebula surrounding' : 'Sampling photons…');
     paletteLabelEl.textContent = 'TRUE';
     updatePerf();
   }
@@ -1969,9 +2088,12 @@
       pitch = 0.16;
       dist = camDist + Math.sin(t * 0.17) * 0.20;
     } else if (m === 'nebula') {
-      yaw = Math.PI / 2 + 0.02 + Math.sin(t * 0.055) * 0.20;
-      pitch = 0.02 + Math.sin(t * 0.040) * 0.06;
-      dist = camDist + Math.sin(t * 0.090) * 0.20;
+      const info = NEBULAE[nebulaIndex];
+      const baseYaw = info?.yawOffset || 0;
+      const basePitch = info?.pitchOffset || 0;
+      yaw = baseYaw + Math.sin(t * 0.035) * 0.90;
+      pitch = basePitch + 0.02 + Math.sin(t * 0.040) * 0.06;
+      dist = 0.0;
     } else if (m === 'aurora') {
       yaw = 0.18 + Math.sin(t * 0.06) * 0.30;
       pitch = 0.06;
@@ -2020,6 +2142,7 @@
     setCommon(starU);
     setCamera(starU, cam);
     gl.uniform1f(starU.uPalette, palette);
+    gl.uniform1f(starU.uInside, mode === 'nebula' ? 1.0 : 0.0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     gl.uniform1i(starU.uAtlas, 0);
@@ -2091,24 +2214,35 @@
   }
 
   function drawNebula(cam) {
-    const vao = nebulaVAOs[nebulaIndex];
-    if (!nebulaReady || !vao) return;
+    const tex = nebulaTextures[nebulaIndex];
+    if (!nebulaReady || !tex) return;
 
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.blendFunc(gl.ONE, gl.ONE);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(nebulaProgram);
-    setCommon(nebulaU);
-    setCamera(nebulaU, cam);
-    gl.uniform1f(nebulaU.uGlow, 0);
-    bindSceneTextures(nebulaU);
-    gl.bindVertexArray(vao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MODES.nebula.count);
+    gl.useProgram(panoramaProgram);
 
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.uniform1f(nebulaU.uGlow, 1);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MODES.nebula.count);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(panoramaU.uNebula, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.uniform1i(panoramaU.uAtlas, 1);
+
+    gl.uniform2f(panoramaU.uRes, canvas.width, canvas.height);
+    gl.uniform2f(panoramaU.uGrid, PAN_COLS, PAN_ROWS);
+    gl.uniform2f(panoramaU.uCell, canvas.width / PAN_COLS, canvas.height / PAN_ROWS);
+    gl.uniform1f(panoramaU.uTime, state.time);
+    gl.uniform1f(panoramaU.uIntro, state.intro);
+    gl.uniform1f(panoramaU.uYaw, cam.yaw);
+    gl.uniform1f(panoramaU.uPitch, cam.pitch);
+    gl.uniform1f(panoramaU.uFlare, state.flare);
+    gl.uniform1f(panoramaU.uAspect, canvas.width / canvas.height);
+    gl.uniform1f(panoramaU.uPhi, NEB_PHI_MAX);
+    gl.uniform1f(panoramaU.uUOffset, NEBULAE[nebulaIndex]?.uOffset || 0);
+
+    gl.bindVertexArray(panoramaVAO);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   function draw() {

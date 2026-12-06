@@ -1,7 +1,7 @@
 # ASCII FIELDS — TREFOIL / SWARM / AURORA / NEBULAE
 
 Four real-time ASCII fields: a 3D trefoil knot, a morphing particle swarm, a
-flowing aurora curtain, and true-color nebulae with volume.
+flowing aurora curtain, and true-color nebulae seen from the inside.
 
 **Live:** https://de-maspadio.github.io/ascii-trefoil/
 
@@ -12,14 +12,14 @@ flowing aurora curtain, and true-color nebulae with volume.
 - **Trefoil** — a `(2,3)` torus knot built from 5,320 instanced glyphs.
 - **Swarm** — 8,000 particles morphing between sphere, knot, helix, galaxy.
 - **Aurora** — a 6,144-glyph curtain flowing through a wave field.
-- **Nebulae** — six iconic objects sampled into 25,000 true-color glyphs each:
-  Carina, Orion, Eagle, Crab, Helix, Ring. The depth field is a 3D
-  interpretation of each object's morphology, not a flat image.
+- **Nebulae** — the camera sits at the centre of the nebula. Carina, Orion,
+  Eagle, Crab, Helix and Ring are wrapped around the viewer as 11,250
+  true-color glyphs each. Drag to look in any direction.
 
 ## Controls
 
 - **1 / 2 / 3 / 4** or the top tabs — switch scene
-- **Drag** — orbit any scene a full 360°
+- **Drag** — look around / orbit a full 360°
 - **Click / hold** — pulse the light
 - **C** — palettes for the 3D scenes: Ember / Ion / Tide / RGB / B&W
   (nebulae stay true-color, so C is locked there)
@@ -30,17 +30,16 @@ flowing aurora curtain, and true-color nebulae with volume.
 - **H** — hide the interface
 - **F** — fullscreen
 
-## Nebula depth fields
+## Nebulae — inside the field
 
-The images are 2D archive photography; the third axis is a stylized
-reconstruction informed by published / visualized structure:
+Each archive image is treated as a 360° panorama and sampled into a glyph
+grid. The camera is at the origin, so the nebula surrounds the viewer instead
+of sitting on a screen in front. The image is mirrored around the cylinder to
+avoid a hard seam; the light is emissive and there is no heavy bloom pass in
+this section.
 
-- **Carina** — carved molecular wall and cavity.
-- **Orion** — blister cavity with a front/back shell.
-- **Eagle** — towering pillar columns above the cloud.
-- **Crab** — ellipsoidal supernova shell, equatorial torus, polar jets.
-- **Helix** — barrel / double-ring planetary nebula around a hollow axis.
-- **Ring** — bright torus with bipolar lobes.
+The Carina image is a close crop of the bright cliff region so the view is
+filled with the nebula's light, not the dark field around it.
 
 ## Image credits
 
@@ -48,7 +47,3 @@ reconstruction informed by published / visualized structure:
 - Orion, Eagle, Crab, Helix: NASA / ESA (Hubble); Eagle: Hubble Heritage;
   Helix: NOAO; Crab: ASU.
 - Source images via Wikimedia Commons.
-
-3D shape references: NASA/STScI visualizations of Carina and the Pillars of
-Creation, NASA's 3D Orion flythrough, the 3D Helix Nebula model, and JWST
-studies of the Ring Nebula's biconical structure.
