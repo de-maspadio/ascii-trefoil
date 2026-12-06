@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TREFOIL — a real-time ASCII sculpture</title>
-<meta name="description" content="A 5,000-glyph trefoil knot, sculpted live from characters. WebGL2, 60 fps.">
+<title>TREFOIL / SWARM / AURORA — real-time ASCII fields</title>
+<meta name="description" content="Three real-time ASCII fields: a trefoil knot, a morphing swarm, and an aurora curtain. WebGL2, 60 fps.">
 <style>
   :root{
     --ink:#f0e6d2;
@@ -15,6 +15,8 @@
     --cyan:#72f5f0;
     --bg:#030406;
     --mono:"Cascadia Mono","Consolas","Courier New",monospace;
+    --auraA:rgba(36,110,150,.30);
+    --auraB:rgba(52,22,92,.13);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%;overflow:hidden;background:var(--bg)}
@@ -22,9 +24,28 @@
     color:var(--ink);
     font-family:var(--mono);
     -webkit-font-smoothing:antialiased;
-    cursor:crosshair;
+    cursor:grab;
     user-select:none;
+    touch-action:none;
   }
+  body.dragging,body.dragging #gl{cursor:grabbing}
+  body.mode-knot{--hot:#ffb26b;--auraA:rgba(36,110,150,.30);--auraB:rgba(52,22,92,.13)}
+  body.mode-swarm{--hot:#8fd8ff;--auraA:rgba(45,95,180,.30);--auraB:rgba(110,25,150,.14)}
+  body.mode-aurora{--hot:#9bffcf;--auraA:rgba(20,120,110,.28);--auraB:rgba(45,25,120,.14)}
+  body.palette-mono{
+    --hot:#e8e8e8;--cyan:#c9c9c9;
+    --auraA:rgba(150,160,175,.17);--auraB:rgba(80,82,90,.10);
+  }
+  body.palette-rgb{--hot:#b8f3ff}
+  body.palette-rgb .tab.is-active::after{
+    background:linear-gradient(90deg,#ff8a8a,#ffd166,#8ef7c0,#7ec8ff,#c79bff);
+    box-shadow:0 0 8px rgba(184,243,255,.55);
+  }
+  body.palette-mono .tab.is-active::after{
+    background:#e8e8e8;box-shadow:0 0 8px rgba(255,255,255,.45);
+  }
+  body.palette-mono .coords .cyan{color:#c9c9c9}
+
   #gl{
     position:fixed;inset:0;width:100vw;height:100vh;display:block;
     opacity:0;transition:opacity 1.5s ease;
@@ -34,7 +55,7 @@
 
   .aura{
     position:fixed;inset:0;z-index:1;pointer-events:none;
-    background:radial-gradient(ellipse 48% 44% at 50% 47%, rgba(36,110,150,.30), rgba(52,22,92,.13) 54%, rgba(0,0,0,0) 76%);
+    background:radial-gradient(ellipse 48% 44% at 50% 47%, var(--auraA), var(--auraB) 54%, rgba(0,0,0,0) 76%);
     mix-blend-mode:screen;opacity:0;transition:opacity 2.4s ease .5s;
   }
   body.ready .aura{opacity:1}
@@ -50,6 +71,10 @@
     background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,rgba(0,0,0,0) 1px 3px);
     opacity:.10;mix-blend-mode:multiply;
   }
+  .top-shade{
+    position:fixed;top:0;left:0;right:0;height:112px;z-index:4;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(3,4,6,.78),rgba(3,4,6,.34) 52%,rgba(3,4,6,0));
+  }
 
   .frame{position:fixed;inset:18px;z-index:3;pointer-events:none;opacity:0;transition:opacity 1.6s ease .5s}
   body.ready .frame{opacity:1}
@@ -58,6 +83,43 @@
   .frame i:nth-child(2){top:0;right:0;border-width:1px 1px 0 0}
   .frame i:nth-child(3){bottom:0;left:0;border-width:0 0 1px 1px}
   .frame i:nth-child(4){bottom:0;right:0;border-width:0 1px 1px 0}
+
+  /* chapter tabs */
+  .tabs{
+    position:fixed;top:34px;left:50%;transform:translateX(-50%);
+    z-index:6;display:flex;gap:30px;align-items:center;
+    opacity:0;pointer-events:none;transition:opacity 1.2s ease 1s;
+  }
+  body.ready .tabs{opacity:1;pointer-events:auto}
+  .tab{
+    background:none;border:0;padding:4px 0;position:relative;cursor:pointer;
+    font:inherit;font-size:9px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--dim);transition:color .25s ease;white-space:nowrap;
+  }
+  .tab i{font-style:normal;color:var(--faint);font-size:8px;margin-right:7px}
+  .tab::after{
+    content:"";position:absolute;left:0;right:0;bottom:-4px;height:1px;
+    background:transparent;transition:background .25s ease;
+  }
+  .tab:hover{color:var(--ink)}
+  .tab.is-active{color:var(--ink)}
+  .tab.is-active::after{background:var(--hot);box-shadow:0 0 8px var(--hot)}
+  .tab:focus-visible,.subtab:focus-visible{outline:1px solid var(--hot);outline-offset:4px}
+
+  .subtabs{
+    position:fixed;top:62px;left:50%;transform:translateX(-50%);
+    z-index:6;display:flex;gap:22px;
+    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .45s ease;
+  }
+  body.mode-swarm.ready .subtabs{opacity:1;visibility:visible;pointer-events:auto}
+  .subtab{
+    background:none;border:0;padding:2px 0;cursor:pointer;
+    font:inherit;font-size:8px;letter-spacing:.20em;text-transform:uppercase;
+    color:var(--faint);transition:color .25s ease;
+  }
+  .subtab:hover{color:var(--dim)}
+  .subtab.is-active{color:var(--hot)}
+  .subtab.is-active::before{content:"· ";color:var(--hot)}
 
   .hud{
     position:fixed;z-index:5;
@@ -71,7 +133,9 @@
   body.ready .hud{opacity:1;transform:none}
   body.hide-ui .hud,
   body.hide-ui .statusline,
-  body.hide-ui .frame{opacity:0 !important;pointer-events:none}
+  body.hide-ui .frame,
+  body.hide-ui .tabs,
+  body.hide-ui .subtabs{opacity:0 !important;pointer-events:none}
 
   .tl{top:34px;left:38px}
   .tr{top:32px;right:38px;text-align:right}
@@ -84,7 +148,7 @@
   }
   .kicker::before{
     content:"";width:4px;height:4px;background:var(--hot);
-    box-shadow:0 0 9px rgba(255,178,107,.85);
+    box-shadow:0 0 9px var(--hot);transition:background .4s,box-shadow .4s;
   }
   .title{
     margin:13px 0 8px;
@@ -99,7 +163,7 @@
   }
   .live b{
     width:4px;height:4px;border-radius:50%;background:var(--hot);
-    box-shadow:0 0 8px rgba(255,178,107,.9);
+    box-shadow:0 0 8px var(--hot);transition:background .4s,box-shadow .4s;
     animation:pulse 2.4s infinite ease-in-out;
   }
   @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
@@ -128,6 +192,7 @@
   .coords{font-variant-numeric:tabular-nums;font-size:9px;letter-spacing:.13em}
   .coords .amber{color:var(--hot)}
   .coords .cyan{color:var(--cyan)}
+  #palette-label{font-weight:400;color:var(--hot);letter-spacing:.14em}
 
   .statusline{
     position:fixed;left:50%;bottom:34px;transform:translateX(-50%);
@@ -166,6 +231,10 @@
     text-transform:uppercase;margin-bottom:16px;
   }
 
+  @media (max-width:900px){
+    .tabs{top:112px;gap:18px}
+    .subtabs{top:140px;gap:14px}
+  }
   @media (max-width:720px){
     .tl{top:26px;left:24px}
     .tr{top:24px;right:24px}
@@ -177,29 +246,49 @@
     .keys{grid-template-columns:auto auto;gap:2px 10px}
     .keys kbd{min-width:0}
     .rule{width:100px}
+    .tabs{font-size:8px}
   }
   @media (max-width:560px){
     .br{display:none}
     .desc{white-space:normal;max-width:28ch}
+    .tabs{gap:12px;top:108px}
+    .tab{font-size:8px;letter-spacing:.14em}
+    .tab i{display:none}
+    .subtabs{top:134px;gap:10px}
+    .subtab{font-size:7px}
   }
 </style>
 </head>
-<body>
-  <canvas id="gl" aria-label="A live ASCII trefoil knot sculpture, rotating slowly."></canvas>
+<body class="mode-knot palette-tide">
+  <canvas id="gl" aria-label="A live 3D ASCII field: a trefoil knot, a morphing swarm, or an aurora curtain."></canvas>
   <div class="aura" aria-hidden="true"></div>
   <div class="vignette" aria-hidden="true"></div>
   <div class="veil" aria-hidden="true"></div>
+  <div class="top-shade" aria-hidden="true"></div>
 
   <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
+  <nav class="tabs" id="tabs" aria-label="Scenes">
+    <button type="button" class="tab is-active" data-mode="knot"><i>01</i>Trefoil</button>
+    <button type="button" class="tab" data-mode="swarm"><i>02</i>Swarm</button>
+    <button type="button" class="tab" data-mode="aurora"><i>03</i>Aurora</button>
+  </nav>
+
+  <nav class="subtabs" id="subtabs" aria-label="Swarm forms">
+    <button type="button" class="subtab is-active" data-form="0">Sphere</button>
+    <button type="button" class="subtab" data-form="1">Knot</button>
+    <button type="button" class="subtab" data-form="2">Helix</button>
+    <button type="button" class="subtab" data-form="3">Galaxy</button>
+  </nav>
+
   <header class="hud tl">
-    <div class="kicker">Glyph study · Object 002</div>
-    <h1 class="title">TREFOIL</h1>
-    <div class="desc">A real-time ASCII sculpture</div>
+    <div class="kicker" id="kicker">Glyph study · Object 002</div>
+    <h1 class="title" id="scene-title">TREFOIL</h1>
+    <div class="desc" id="scene-desc">A real-time ASCII sculpture</div>
   </header>
 
   <aside class="hud tr">
-    <div class="live"><b></b> Live object</div>
+    <div class="live"><b></b> Live field</div>
     <div class="metric"><span class="num" id="fps">60.0</span><span class="unit">fps</span></div>
     <div class="sub" id="perf">16.7 ms · 5,320 glyphs</div>
     <div class="rule"></div>
@@ -208,26 +297,27 @@
 
   <footer class="hud bl">
     <div class="keys">
-      <kbd>Move</kbd><span>Orbit</span>
+      <kbd>Drag</kbd><span>Orbit 360°</span>
       <kbd>Hold</kbd><span>Pulse</span>
       <kbd>Space</kbd><span>Freeze time</span>
-      <kbd>C</kbd><span>Palette</span>
+      <kbd>C</kbd><span>Palette · <b id="palette-label">Tide</b></span>
+      <kbd>R</kbd><span>Reset view</span>
       <kbd>H</kbd><span>Hide interface</span>
     </div>
   </footer>
 
   <footer class="hud br">
-    <div class="coords">T(2,3) <span class="cyan">/</span> TORUS KNOT <span class="cyan">/</span> 3 CROSSINGS</div>
+    <div class="coords" id="meta1">T(2,3) <span class="cyan">/</span> TORUS KNOT <span class="cyan">/</span> 3 CROSSINGS</div>
     <div class="coords"><span id="glyphcount">5,320</span> GLYPHS <span class="amber">/</span> <span id="clock">--:--:--</span> MSK</div>
   </footer>
 
-  <div class="statusline">A continuous line, drawn in characters</div>
+  <div class="statusline" id="statusline">A continuous line, drawn in characters</div>
 
   <div id="boot" aria-hidden="true">
     <div class="boot-inner">
       <div class="boot-mark"></div>
       <b>Weaving glyphs</b>
-      <span class="tiny">T(2,3) · 5,320 characters · 60 hz</span>
+      <span class="tiny">3 fields · 60 hz</span>
     </div>
   </div>
 
@@ -246,13 +336,24 @@
   const modeEl = document.getElementById('mode');
   const clockEl = document.getElementById('clock');
   const glyphCountEl = document.getElementById('glyphcount');
+  const paletteLabelEl = document.getElementById('palette-label');
+  const kickerEl = document.getElementById('kicker');
+  const titleEl = document.getElementById('scene-title');
+  const descEl = document.getElementById('scene-desc');
+  const meta1El = document.getElementById('meta1');
+  const statusEl = document.getElementById('statusline');
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  const subtabs = Array.from(document.querySelectorAll('.subtab'));
 
   const RAMP = " .',:;-=+*#%@";
   const N = RAMP.length; // 13
   const U_COUNT = 380;
   const V_COUNT = 14;
-  const STAR_COUNT = 1300;
   const KNOT_RADIUS = 0.37;
+  const STAR_COUNT = 1300;
+  const SWARM_COUNT = 8000;
+  const AURORA_COLS = 128;
+  const AURORA_ROWS = 48;
 
   const gl = canvas.getContext('webgl2', {
     antialias: false,
@@ -263,7 +364,7 @@
   });
 
   if (!gl) {
-    fail('This sculpture is drawn with WebGL2.\nYour browser did not provide a WebGL2 context.\n\nTry a current version of Chrome, Edge, Firefox or Safari.');
+    fail('These fields are drawn with WebGL2.\nYour browser did not provide a WebGL2 context.\n\nTry a current version of Chrome, Edge, Firefox or Safari.');
     return;
   }
 
@@ -274,14 +375,13 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* knot geometry                                                       */
+  /* math + geometry                                                     */
   /* ------------------------------------------------------------------ */
 
   function knotPoint(u) {
     const r = 2.0 + Math.cos(3.0 * u);
     return [r * Math.cos(2.0 * u), r * Math.sin(2.0 * u), Math.sin(3.0 * u)];
   }
-
   function norm(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
@@ -299,9 +399,17 @@
             v[2] * c + cr[2] * s + axis[2] * d];
   }
 
-  // reparameterize the curve by arc length so glyphs are evenly spaced
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
   function buildCurveSamples(count) {
-    const stiff = 2200;
+    const stiff = 1800;
     const us = [];
     const pts = [];
     const lens = [0];
@@ -322,8 +430,7 @@
       while (j < lens.length - 2 && lens[j + 1] < target) j++;
       const span = lens[j + 1] - lens[j] || 1;
       const f = (target - lens[j]) / span;
-      const u = us[j] + (us[j + 1] - us[j]) * f;
-      out.push(u);
+      out.push(us[j] + (us[j + 1] - us[j]) * f);
     }
     return out;
   }
@@ -334,17 +441,13 @@
     const normals = [];
     const uvs = [];
     const rands = [];
-    const kinds = [];
 
-    // minimal-rotation frames, to avoid a seam in the tube
     let prevT = norm([
       knotPoint(us[0] + 0.001)[0] - knotPoint(us[0] - 0.001)[0],
       knotPoint(us[0] + 0.001)[1] - knotPoint(us[0] - 0.001)[1],
       knotPoint(us[0] + 0.001)[2] - knotPoint(us[0] - 0.001)[2]
     ]);
     let N0 = norm(cross(prevT, Math.abs(prevT[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-    let B0 = norm(cross(prevT, N0));
-
     const eps = 0.0015;
     let nrm = N0;
 
@@ -362,7 +465,6 @@
           nrm = rotateAround(nrm, [axis[0] / s, axis[1] / s, axis[2] / s], Math.atan2(s, dot(prevT, T)));
         }
       }
-      // re-orthogonalize
       const d = dot(nrm, T);
       nrm = norm([nrm[0] - T[0] * d, nrm[1] - T[1] * d, nrm[2] - T[2] * d]);
       const bin = cross(T, nrm);
@@ -376,31 +478,12 @@
         const rr = KNOT_RADIUS * (0.94 + 0.10 * Math.sin(v * 7.0 + u * 13.0));
         const jitter = (Math.sin(u * 91.7 + v * 17.3) * 0.5 + 0.5) * 0.035;
 
-        positions.push(
-          p[0] + nx * (rr + jitter),
-          p[1] + ny * (rr + jitter),
-          p[2] + nz * (rr + jitter)
-        );
+        positions.push(p[0] + nx * (rr + jitter), p[1] + ny * (rr + jitter), p[2] + nz * (rr + jitter));
         normals.push(nx, ny, nz);
         uvs.push(u / (Math.PI * 2), j / V_COUNT);
         rands.push(Math.random());
-        kinds.push(0);
       }
-
       prevT = T;
-    }
-
-    // background stars: far points, no model rotation
-    for (let i = 0; i < STAR_COUNT; i++) {
-      const z = Math.random() * 2 - 1;
-      const th = Math.random() * Math.PI * 2;
-      const r = 26 + Math.random() * 54;
-      const s = Math.sqrt(1 - z * z);
-      positions.push(Math.cos(th) * s * r, z * r, Math.sin(th) * s * r);
-      normals.push(0, 1, 0);
-      uvs.push(Math.random(), Math.random());
-      rands.push(Math.random());
-      kinds.push(1);
     }
 
     const count = U_COUNT * V_COUNT;
@@ -409,17 +492,235 @@
       normals: new Float32Array(normals),
       uvs: new Float32Array(uvs),
       rands: new Float32Array(rands),
-      kinds: new Float32Array(kinds),
-      count,
-      total: count + STAR_COUNT
+      count
     };
+  }
+
+  function buildStars(count) {
+    const positions = [];
+    const seeds = [];
+    for (let i = 0; i < count; i++) {
+      const z = Math.random() * 2 - 1;
+      const th = Math.random() * Math.PI * 2;
+      const r = 26 + Math.random() * 54;
+      const s = Math.sqrt(1 - z * z);
+      positions.push(Math.cos(th) * s * r, z * r, Math.sin(th) * s * r);
+      seeds.push(Math.random());
+    }
+    return { positions: new Float32Array(positions), seeds: new Float32Array(seeds), count };
+  }
+
+  function buildSwarm() {
+    const count = SWARM_COUNT;
+    const p0 = new Float32Array(count * 3);
+    const p1 = new Float32Array(count * 3);
+    const p2 = new Float32Array(count * 3);
+    const p3 = new Float32Array(count * 3);
+    const seeds = new Float32Array(count);
+    const rand = mulberry32(0xA53F91);
+
+    // arc-length lookup for the knot form
+    const stiff = 1400;
+    const curve = [];
+    const lens = [0];
+    for (let i = 0; i <= stiff; i++) {
+      const u = i / stiff * Math.PI * 2;
+      const p = knotPoint(u);
+      curve.push([u, p]);
+      if (i > 0) {
+        const q = curve[i - 1][1];
+        lens.push(lens[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+      }
+    }
+    const total = lens[lens.length - 1];
+    function knotSample(t) {
+      const target = t * total;
+      let lo = 0, hi = lens.length - 2;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (lens[mid + 1] < target) lo = mid + 1; else hi = mid;
+      }
+      const span = lens[lo + 1] - lens[lo] || 1;
+      const f = (target - lens[lo]) / span;
+      const u = curve[lo][0] + (curve[lo + 1][0] - curve[lo][0]) * f;
+      const c = knotPoint(u);
+      const a = knotPoint(u + 0.001);
+      const b = knotPoint(u - 0.001);
+      const T = norm([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
+      const ref = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const N = norm(cross(T, ref));
+      const B = cross(T, N);
+      const ang = rand() * Math.PI * 2;
+      const rad = 0.36 * Math.sqrt(rand());
+      const ca = Math.cos(ang) * rad, sa = Math.sin(ang) * rad;
+      return [
+        c[0] + N[0] * ca + B[0] * sa,
+        c[1] + N[1] * ca + B[1] * sa,
+        c[2] + N[2] * ca + B[2] * sa
+      ];
+    }
+
+    for (let i = 0; i < count; i++) {
+      const seed = rand();
+      seeds[i] = seed;
+
+      // 0: shell / sphere
+      const y = 1 - (i + 0.5) / count * 2;
+      const shell = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = i * 2.399963229728653;
+      const rr = 2.15 + rand() * 0.28;
+      p0[i * 3] = Math.cos(th) * shell * rr;
+      p0[i * 3 + 1] = y * rr;
+      p0[i * 3 + 2] = Math.sin(th) * shell * rr;
+
+      // 1: fuzzy knot
+      const k = knotSample(rand());
+      p1[i * 3] = k[0];
+      p1[i * 3 + 1] = k[1];
+      p1[i * 3 + 2] = k[2];
+
+      // 2: double helix + rungs
+      if (rand() < 0.72) {
+        const strand = rand() < 0.5 ? 0 : Math.PI;
+        const hy = -2.55 + rand() * 5.1;
+        const ang = hy * 1.9 + strand;
+        const rad = 1.18 + (rand() - 0.5) * 0.07;
+        p2[i * 3] = Math.cos(ang) * rad;
+        p2[i * 3 + 1] = hy;
+        p2[i * 3 + 2] = Math.sin(ang) * rad;
+      } else {
+        const hy = -2.4 + rand() * 4.8;
+        const side = rand() < 0.5 ? -1 : 1;
+        const r = rand() * 1.18;
+        p2[i * 3] = r * side;
+        p2[i * 3 + 1] = hy;
+        p2[i * 3 + 2] = (rand() - 0.5) * 0.07;
+      }
+
+      // 3: three-armed galaxy
+      if (rand() < 0.78) {
+        const r = 0.25 + 3.85 * Math.pow(rand(), 0.62);
+        const arm = Math.floor(rand() * 3);
+        const ang = arm * 2.0943951024 + r * 1.72 + (rand() - 0.5) * 0.50;
+        p3[i * 3] = Math.cos(ang) * r;
+        p3[i * 3 + 1] = (rand() - 0.5) * 0.26 * (1 - r / 4.5);
+        p3[i * 3 + 2] = Math.sin(ang) * r;
+      } else {
+        const u = rand() * 2 - 1;
+        const a = rand() * Math.PI * 2;
+        const s = Math.sqrt(Math.max(0, 1 - u * u));
+        const r = 0.52 * Math.cbrt(rand());
+        p3[i * 3] = Math.cos(a) * s * r;
+        p3[i * 3 + 1] = u * r;
+        p3[i * 3 + 2] = Math.sin(a) * s * r;
+      }
+    }
+
+    return { p0, p1, p2, p3, seeds, count };
+  }
+
+  function buildAurora() {
+    const count = AURORA_COLS * AURORA_ROWS;
+    const uv = new Float32Array(count * 2);
+    const seeds = new Float32Array(count);
+    const rand = mulberry32(0x51F0A3);
+    let k = 0;
+    for (let j = 0; j < AURORA_ROWS; j++) {
+      for (let i = 0; i < AURORA_COLS; i++) {
+        uv[k * 2] = i / (AURORA_COLS - 1);
+        uv[k * 2 + 1] = j / (AURORA_ROWS - 1);
+        seeds[k] = rand();
+        k++;
+      }
+    }
+    return { uv, seeds, count, cols: AURORA_COLS, rows: AURORA_ROWS };
   }
 
   /* ------------------------------------------------------------------ */
   /* shaders                                                             */
   /* ------------------------------------------------------------------ */
 
-  const vertexSrc = `#version 300 es
+  const fullscreenVS = `#version 300 es
+  layout(location=0) in vec2 aCorner;
+  void main(){ gl_Position = vec4(aCorner, 0.0, 1.0); }
+  `;
+
+  const starVS = `#version 300 es
+  precision highp float;
+
+  layout(location=0) in vec2 aCorner;
+  layout(location=1) in vec3 aPos;
+  layout(location=2) in float aSeed;
+
+  uniform mat4 uProj;
+  uniform vec2 uRes;
+  uniform vec2 uCell;
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uDist;
+  uniform float uPalette;
+
+  out vec2 vCorner;
+  flat out float vGlyph;
+  flat out vec3 vColor;
+  out float vAlpha;
+
+  vec3 prism(float x){ return 0.55 + 0.45 * cos(6.28318 * (fract(x) + vec3(0.0, 0.33, 0.67))); }
+
+  void main(){
+    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
+    vec3 fwd = normalize(-ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 d = aPos - ro;
+    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec4 clip = uProj * vec4(vp, 1.0);
+    if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
+
+    float mag = fract(aSeed * 17.0);
+    float tw = 0.60 + 0.40 * sin(uTime * 2.0 + aSeed * 48.0);
+    vec3 starTint;
+    if (uPalette > 3.5) {
+      float g = 0.55 + 0.45 * fract(aSeed * 19.0);
+      starTint = vec3(g);
+    } else if (uPalette > 2.5) {
+      starTint = prism(aSeed * 3.7 + fract(aSeed * 13.0));
+    } else {
+      starTint = mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.86, 0.68), fract(aSeed * 7.0));
+    }
+    vColor = starTint * (0.26 + 0.74 * mag) * tw * 0.80;
+    float pick = fract(aSeed * 31.7);
+    vGlyph = pick < 0.55 ? 1.0 : (pick < 0.82 ? 4.0 : (pick < 0.94 ? 8.0 : 9.0));
+
+    float size = 0.55 + 0.70 * mag;
+    clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
+    gl_Position = clip;
+
+    vCorner = aCorner;
+    vAlpha = uIntro * 0.9;
+  }
+  `;
+
+  const starFS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uAtlas;
+  in vec2 vCorner;
+  flat in float vGlyph;
+  flat in vec3 vColor;
+  in float vAlpha;
+  out vec4 outColor;
+  void main(){
+    vec2 uv = vec2((vGlyph + 0.5 + vCorner.x * 0.90) / 13.0, 0.5 + vCorner.y * 0.90);
+    float a = texture(uAtlas, uv).a;
+    a = smoothstep(0.24, 0.74, a) * vAlpha;
+    if (a < 0.015) discard;
+    outColor = vec4(vColor, a);
+  }
+  `;
+
+  const knotVS = `#version 300 es
   precision highp float;
 
   layout(location=0) in vec2 aCorner;
@@ -427,11 +728,10 @@
   layout(location=2) in vec3 aNormal;
   layout(location=3) in vec2 aUV;
   layout(location=4) in float aRand;
-  layout(location=5) in float aKind;
 
-  uniform mat4  uProj;
-  uniform vec2  uRes;
-  uniform vec2  uCell;
+  uniform mat4 uProj;
+  uniform vec2 uRes;
+  uniform vec2 uCell;
   uniform float uTime;
   uniform float uIntro;
   uniform float uFlare;
@@ -449,40 +749,31 @@
   mat3 rotX(float a){ float c=cos(a),s=sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
   mat3 rotY(float a){ float c=cos(a),s=sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
   mat3 rotZ(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0.0, -s,c,0.0, 0.0,0.0,1.0); }
+  vec3 prism(float x){ return 0.55 + 0.45 * cos(6.28318 * (fract(x) + vec3(0.0, 0.33, 0.67))); }
 
   void main(){
-    float isStar = step(0.5, aKind);
-
     mat3 model = rotY(uTime * 0.21) * rotX(0.48 + 0.17 * sin(uTime * 0.19)) * rotZ(uTime * 0.065);
 
     vec3 p = aPos;
     vec3 n = aNormal;
-    float explode = 1.0 - uIntro;
-    p += normalize(aPos + vec3(0.0001)) * explode * (0.4 + aRand * 2.4);
+    p += n * (0.017 * sin(uTime * 1.9 + aRand * 33.0));
+    p += normalize(aPos + vec3(0.0001)) * (1.0 - uIntro) * (0.4 + aRand * 2.4);
+
     vec3 world = model * p;
     vec3 worldN = normalize(model * n);
-
-    if (isStar > 0.5) {
-      world = aPos;
-      worldN = normalize(-aPos);
-    }
 
     vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
     vec3 fwd = normalize(-ro);
     vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
     vec3 up = cross(right, fwd);
     vec3 d = world - ro;
-    vec3 viewPos = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
-
-    vec4 clip = uProj * vec4(viewPos, 1.0);
-    if (clip.w < 0.1) {
-      clip = vec4(4.0, 4.0, 4.0, 1.0);
-    }
+    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec4 clip = uProj * vec4(vp, 1.0);
+    if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
 
     vec3 V = normalize(ro - world);
     vec3 L1 = normalize(vec3(0.55, 0.75, 0.35));
     vec3 L2 = normalize(vec3(-0.70, 0.22, -0.55));
-
     float d1 = max(dot(worldN, L1), 0.0);
     float d2 = max(dot(worldN, L2), 0.0);
     float rim = pow(1.0 - max(dot(worldN, V), 0.0), 2.0);
@@ -494,17 +785,16 @@
     float t = aUV.x;
     vec3 cA, cB, cC;
     if (uPalette < 0.5) {
-      cA = vec3(0.12, 0.88, 0.96);
-      cB = vec3(0.52, 0.28, 1.00);
-      cC = vec3(1.00, 0.56, 0.20);
+      cA = vec3(0.98, 0.72, 0.44); cB = vec3(0.92, 0.32, 0.22); cC = vec3(1.00, 0.94, 0.82);
     } else if (uPalette < 1.5) {
-      cA = vec3(1.00, 0.63, 0.22);
-      cB = vec3(1.00, 0.20, 0.08);
-      cC = vec3(1.00, 0.94, 0.76);
+      cA = vec3(0.30, 0.84, 0.90); cB = vec3(0.55, 0.42, 0.95); cC = vec3(0.95, 0.78, 0.93);
+    } else if (uPalette < 2.5) {
+      cA = vec3(0.36, 0.88, 0.74); cB = vec3(0.24, 0.58, 0.92); cC = vec3(1.00, 0.87, 0.60);
+    } else if (uPalette < 3.5) {
+      float hue = fract(t * 0.90 + 0.04);
+      cA = prism(hue); cB = prism(hue + 0.30); cC = prism(hue + 0.64);
     } else {
-      cA = vec3(0.28, 0.78, 1.00);
-      cB = vec3(0.66, 0.50, 1.00);
-      cC = vec3(0.86, 1.00, 0.98);
+      cA = vec3(0.46); cB = vec3(0.75); cC = vec3(1.00);
     }
     vec3 base = mix(cA, cB, smoothstep(0.0, 0.58, t));
     base = mix(base, cC, smoothstep(0.58, 1.0, t) * 0.78);
@@ -519,36 +809,28 @@
     col += base * rim * 0.30;
     col = mix(col, vec3(0.016, 0.024, 0.048), fog * 0.62);
 
-    float glyph;
-    float starMag = 0.0;
-    if (isStar > 0.5) {
-      float tw = 0.60 + 0.40 * sin(uTime * 2.0 + aRand * 48.0);
-      starMag = fract(aRand * 17.0);
-      col = mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.86, 0.68), fract(aRand * 7.0)) * (0.26 + 0.74 * starMag) * tw * 0.80;
-      float pick = fract(aRand * 31.7);
-      glyph = pick < 0.55 ? 1.0 : (pick < 0.82 ? 4.0 : (pick < 0.94 ? 8.0 : 9.0));
-    } else {
-      float lum = clamp(0.04 + light * 0.94, 0.0, 1.30);
-      glyph = floor(clamp(1.0 + lum * 10.6 + aRand * 1.8, 0.0, 12.0));
+    if (uPalette > 3.5) {
+      float g = dot(col, vec3(0.299, 0.587, 0.114));
+      col = vec3(g) * 1.02;
     }
 
-    vGlyph = glyph;
+    float lum = clamp(0.04 + light * 0.94, 0.0, 1.30);
+    vGlyph = floor(clamp(1.0 + lum * 10.6 + aRand * 1.8, 0.0, 12.0));
     vColor = col;
     vCorner = aCorner;
 
-    float size = isStar > 0.5 ? (0.55 + 0.70 * starMag) : (0.86 + 0.20 * clamp(light, 0.0, 1.0));
-    if (uGlow > 0.5) size = isStar > 0.5 ? 1.35 : 1.65;
-    vec2 off = aCorner * uCell * size / uRes * 2.0 * clip.w;
-    clip.xy += off;
+    float size = 0.86 + 0.20 * clamp(light, 0.0, 1.0);
+    if (uGlow > 1.5) size = 3.05;
+    else if (uGlow > 0.5) size = 1.65;
+    clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
     gl_Position = clip;
 
-    vAlpha = uIntro * (isStar > 0.5 ? 0.9 : 1.0);
+    vAlpha = uIntro;
   }
   `;
 
-  const fragmentSrc = `#version 300 es
+  const knotFS = `#version 300 es
   precision highp float;
-
   uniform sampler2D uAtlas;
   uniform sampler2D uGlowTex;
   uniform float uGlow;
@@ -557,25 +839,272 @@
   flat in vec3 vColor;
   in float vAlpha;
   out vec4 outColor;
-
   void main(){
     if (uGlow > 0.5) {
-      vec2 guv = vCorner + 0.5;
-      float g = texture(uGlowTex, guv).r;
+      float g = texture(uGlowTex, vCorner + 0.5).r;
       float b = smoothstep(0.30, 0.95, max(vColor.r, max(vColor.g, vColor.b)));
-      outColor = vec4(vColor * g * 0.075 * b * vAlpha, 1.0);
+      float amp = uGlow > 1.5 ? 0.011 : 0.048;
+      outColor = vec4(vColor * g * amp * b * vAlpha, 1.0);
       return;
     }
-    vec2 uv = vec2(
-      (vGlyph + 0.5 + vCorner.x * 0.90) / 13.0,
-      0.5 + vCorner.y * 0.90
-    );
+    vec2 uv = vec2((vGlyph + 0.5 + vCorner.x * 0.90) / 13.0, 0.5 + vCorner.y * 0.90);
     float a = texture(uAtlas, uv).a;
     a = smoothstep(0.24, 0.74, a) * vAlpha;
     if (a < 0.015) discard;
     outColor = vec4(min(vColor, vec3(1.6)), a);
   }
   `;
+
+  const swarmVS = `#version 300 es
+  precision highp float;
+
+  layout(location=0) in vec2 aCorner;
+  layout(location=1) in vec3 aP0;
+  layout(location=2) in vec3 aP1;
+  layout(location=3) in vec3 aP2;
+  layout(location=4) in vec3 aP3;
+  layout(location=5) in float aSeed;
+
+  uniform mat4 uProj;
+  uniform vec2 uRes;
+  uniform vec2 uCell;
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uFlare;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uDist;
+  uniform float uGlow;
+  uniform float uPalette;
+  uniform float uFrom;
+  uniform float uTo;
+  uniform float uMorph;
+
+  out vec2 vCorner;
+  flat out float vGlyph;
+  flat out vec3 vColor;
+  out float vAlpha;
+
+  vec3 shapeAt(float k, vec3 a, vec3 b, vec3 c, vec3 d){
+    if (k < 0.5) return a;
+    if (k < 1.5) return b;
+    if (k < 2.5) return c;
+    return d;
+  }
+  vec3 prism(float x){ return 0.55 + 0.45 * cos(6.28318 * (fract(x) + vec3(0.0, 0.33, 0.67))); }
+
+  void main(){
+    float m = smoothstep(0.0, 1.0, uMorph);
+    float arc = sin(m * 3.14159265);
+
+    vec3 from = shapeAt(uFrom, aP0, aP1, aP2, aP3);
+    vec3 to = shapeAt(uTo, aP0, aP1, aP2, aP3);
+    vec3 p = mix(from, to, m);
+
+    vec3 axis = normalize(vec3(sin(aSeed * 12.0), 0.6, cos(aSeed * 9.0)));
+    p += cross(p, axis) * arc * (0.18 + 0.28 * aSeed);
+
+    float tt = uTime * (0.35 + aSeed * 0.45);
+    p += vec3(sin(tt + aSeed * 30.0), cos(tt * 1.3 + aSeed * 17.0), sin(tt * 0.7 + aSeed * 11.0)) * (0.018 + 0.030 * aSeed);
+    p += normalize(p + vec3(0.001)) * (1.0 - uIntro) * (0.5 + aSeed * 3.0);
+
+    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
+    vec3 fwd = normalize(-ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 d = p - ro;
+    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec4 clip = uProj * vec4(vp, 1.0);
+    if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
+
+    float h = clamp((p.y + 2.7) / 5.4, 0.0, 1.0);
+    vec3 cA, cB, cC;
+    if (uPalette < 0.5) {
+      cA = vec3(1.00, 0.68, 0.30); cB = vec3(0.95, 0.25, 0.20); cC = vec3(1.00, 0.94, 0.80);
+    } else if (uPalette < 1.5) {
+      cA = vec3(0.25, 0.82, 0.92); cB = vec3(0.55, 0.40, 0.98); cC = vec3(0.95, 0.75, 0.92);
+    } else if (uPalette < 2.5) {
+      cA = vec3(0.35, 0.90, 0.72); cB = vec3(0.22, 0.58, 0.92); cC = vec3(1.00, 0.86, 0.58);
+    } else if (uPalette < 3.5) {
+      float hue = fract(aSeed * 1.7 + h * 0.35);
+      cA = prism(hue); cB = prism(hue + 0.30); cC = prism(hue + 0.65);
+    } else {
+      cA = vec3(0.48); cB = vec3(0.72); cC = vec3(1.00);
+    }
+    vec3 col = mix(cA, cB, smoothstep(0.0, 0.7, h));
+    col = mix(col, cC, smoothstep(0.6, 1.0, h) * 0.55);
+    float bright = (0.38 + 0.62 * fract(aSeed * 7.0)) * (0.66 + 0.34 * sin(uTime * 2.0 + aSeed * 35.0));
+    bright *= 1.0 + arc * 0.85 + uFlare * 0.6;
+    col *= bright;
+    if (uPalette > 3.5) {
+      float g = dot(col, vec3(0.299, 0.587, 0.114));
+      col = vec3(g) * 0.62;
+    }
+
+    vGlyph = 1.0 + floor(clamp(bright * 1.15, 0.0, 1.0) * 10.0 + aSeed * 1.3);
+    vColor = col;
+    vCorner = aCorner;
+
+    float size = 0.46 + 0.58 * fract(aSeed * 11.0) + 0.24 * arc;
+    if (uGlow > 1.5) size = 3.10;
+    else if (uGlow > 0.5) size = 1.85;
+    clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
+    gl_Position = clip;
+    vAlpha = uIntro;
+  }
+  `;
+
+  const swarmFS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uAtlas;
+  uniform sampler2D uGlowTex;
+  uniform float uGlow;
+  in vec2 vCorner;
+  flat in float vGlyph;
+  flat in vec3 vColor;
+  in float vAlpha;
+  out vec4 outColor;
+  void main(){
+    if (uGlow > 0.5) {
+      float g = texture(uGlowTex, vCorner + 0.5).r;
+      float b = smoothstep(0.25, 0.90, max(vColor.r, max(vColor.g, vColor.b)));
+      float amp = uGlow > 1.5 ? 0.014 : 0.055;
+      outColor = vec4(vColor * g * amp * b * vAlpha, 1.0);
+      return;
+    }
+    vec2 uv = vec2((vGlyph + 0.5 + vCorner.x * 0.90) / 13.0, 0.5 + vCorner.y * 0.90);
+    float a = texture(uAtlas, uv).a;
+    a = smoothstep(0.24, 0.74, a) * vAlpha;
+    if (a < 0.015) discard;
+    outColor = vec4(vColor * a * 1.28, 1.0);
+  }
+  `;
+
+  const auroraVS = `#version 300 es
+  precision highp float;
+
+  layout(location=0) in vec2 aCorner;
+  layout(location=1) in vec2 aUV;
+  layout(location=2) in float aSeed;
+
+  uniform mat4 uProj;
+  uniform vec2 uRes;
+  uniform vec2 uCell;
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uFlare;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uDist;
+  uniform float uGlow;
+  uniform float uPalette;
+
+  out vec2 vCorner;
+  flat out float vGlyph;
+  flat out vec3 vColor;
+  out float vAlpha;
+
+  vec3 prism(float x){ return 0.55 + 0.45 * cos(6.28318 * (fract(x) + vec3(0.0, 0.33, 0.67))); }
+
+  void main(){
+    float t = uTime;
+    float x = (aUV.x - 0.5) * 12.0;
+    float y = (aUV.y - 0.5) * 5.2;
+    float z = sin(x * 1.15 + t * 0.55) * 0.45
+            + cos(y * 1.7 - t * 0.40) * 0.18
+            + sin(length(vec2(x * 0.65, y * 0.90)) * 1.8 - t * 0.65) * 0.22;
+    z += (aSeed - 0.5) * 0.55;
+    float introScatter = (1.0 - uIntro);
+    x += sin(y * 0.55 + t * 0.18) * 0.35;
+    x *= 1.0 - 0.16 * pow(abs(y) / 2.3, 1.7);
+    float env = 0.80 + 0.20 * sin(x * 0.72 + t * 0.22);
+    y = y * env + sin(x * 0.95 + t * 0.30) * 0.22;
+    vec3 p = vec3(x, y * (0.55 + 0.45 * uIntro), z + (aSeed - 0.5) * 4.5 * introScatter);
+
+    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
+    vec3 fwd = normalize(-ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 d = p - ro;
+    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec4 clip = uProj * vec4(vp, 1.0);
+    if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
+
+    float h = clamp((y + 2.4) / 4.8, 0.0, 1.0);
+    vec3 cA, cB, cC;
+    if (uPalette < 0.5) {
+      cA = vec3(1.00, 0.70, 0.30); cB = vec3(1.00, 0.28, 0.20); cC = vec3(1.00, 0.95, 0.82);
+    } else if (uPalette < 1.5) {
+      cA = vec3(0.25, 0.82, 0.95); cB = vec3(0.48, 0.55, 1.00); cC = vec3(0.90, 0.75, 1.00);
+    } else if (uPalette < 2.5) {
+      cA = vec3(0.18, 0.95, 0.72); cB = vec3(0.25, 0.68, 1.00); cC = vec3(0.85, 0.55, 1.00);
+    } else if (uPalette < 3.5) {
+      float hue = fract(aUV.x * 0.65 + aUV.y * 0.35 + 0.05);
+      cA = prism(hue); cB = prism(hue + 0.30); cC = prism(hue + 0.60);
+    } else {
+      cA = vec3(0.50); cB = vec3(0.75); cC = vec3(1.00);
+    }
+    float bands = 0.55 + 0.45 * sin(x * 1.3 + z * 2.5 + t * 0.6 + aSeed * 3.0);
+    float rays = 0.65 + 0.35 * sin(y * 10.0 + z * 3.0 + t * 0.35 + aSeed * 2.0);
+    vec3 col = mix(cA, cB, smoothstep(0.0, 0.7, h));
+    col = mix(col, cC, smoothstep(0.5, 1.0, h) * 0.58);
+    col *= (0.55 + 0.65 * bands) * (0.65 + 0.35 * rays);
+    col += cC * smoothstep(0.72, 1.0, bands) * 0.35;
+    col *= 1.0 + uFlare * 0.45;
+    if (uPalette > 3.5) {
+      float g = dot(col, vec3(0.299, 0.587, 0.114));
+      col = vec3(g) * 1.03;
+    }
+
+    float bright = clamp(0.20 + 0.55 * bands + 0.20 * fract(aSeed * 17.0), 0.0, 1.0);
+    vGlyph = 1.0 + floor(clamp(bright * 10.5 + aSeed * 1.1, 0.0, 11.0));
+    vColor = col;
+    vCorner = aCorner;
+
+    float size = 0.50 + 0.60 * fract(aSeed * 13.0);
+    if (uGlow > 1.5) size = 3.35;
+    else if (uGlow > 0.5) size = 2.05;
+    clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
+    gl_Position = clip;
+
+    float edge =
+      smoothstep(0.0, 0.11, aUV.x) * (1.0 - smoothstep(0.89, 1.0, aUV.x)) *
+      smoothstep(0.0, 0.08, aUV.y) * (1.0 - smoothstep(0.92, 1.0, aUV.y));
+    float strip = fract(aUV.x * 2.0 + aUV.y * 0.08 + 0.03 * sin(uTime * 0.12));
+    float mask = 1.0 - smoothstep(0.82, 0.90, strip);
+    vAlpha = uIntro * edge * mask * 0.88;
+  }
+  `;
+
+  const auroraFS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uAtlas;
+  uniform sampler2D uGlowTex;
+  uniform float uGlow;
+  in vec2 vCorner;
+  flat in float vGlyph;
+  flat in vec3 vColor;
+  in float vAlpha;
+  out vec4 outColor;
+  void main(){
+    if (uGlow > 0.5) {
+      float g = texture(uGlowTex, vCorner + 0.5).r;
+      float b = smoothstep(0.25, 0.90, max(vColor.r, max(vColor.g, vColor.b)));
+      float amp = uGlow > 1.5 ? 0.007 : 0.028;
+      outColor = vec4(vColor * g * amp * b * vAlpha, 1.0);
+      return;
+    }
+    vec2 uv = vec2((vGlyph + 0.5 + vCorner.x * 0.90) / 13.0, 0.5 + vCorner.y * 0.90);
+    float a = texture(uAtlas, uv).a;
+    a = smoothstep(0.24, 0.74, a) * vAlpha;
+    if (a < 0.015) discard;
+    outColor = vec4(min(vColor, vec3(1.35)), a * 0.95);
+  }
+  `;
+
+  /* ------------------------------------------------------------------ */
+  /* GL setup                                                            */
+  /* ------------------------------------------------------------------ */
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -586,7 +1115,6 @@
     }
     return s;
   }
-
   function link(vsSrc, fsSrc) {
     const p = gl.createProgram();
     gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
@@ -598,32 +1126,30 @@
     return p;
   }
 
-  let program;
+  let starProgram, knotProgram, swarmProgram, auroraProgram;
   try {
-    program = link(vertexSrc, fragmentSrc);
+    starProgram = link(starVS, starFS);
+    knotProgram = link(knotVS, knotFS);
+    swarmProgram = link(swarmVS, swarmFS);
+    auroraProgram = link(auroraVS, auroraFS);
   } catch (err) {
     fail('GPU program error\n\n' + err.message);
     return;
   }
 
-  const U = {
-    proj: gl.getUniformLocation(program, 'uProj'),
-    res: gl.getUniformLocation(program, 'uRes'),
-    cell: gl.getUniformLocation(program, 'uCell'),
-    time: gl.getUniformLocation(program, 'uTime'),
-    intro: gl.getUniformLocation(program, 'uIntro'),
-    flare: gl.getUniformLocation(program, 'uFlare'),
-    yaw: gl.getUniformLocation(program, 'uYaw'),
-    pitch: gl.getUniformLocation(program, 'uPitch'),
-    dist: gl.getUniformLocation(program, 'uDist'),
-    glow: gl.getUniformLocation(program, 'uGlow'),
-    glowTex: gl.getUniformLocation(program, 'uGlowTex'),
-    palette: gl.getUniformLocation(program, 'uPalette'),
-    atlas: gl.getUniformLocation(program, 'uAtlas')
-  };
+  function locs(program, names) {
+    const out = {};
+    for (const n of names) out[n] = gl.getUniformLocation(program, n);
+    return out;
+  }
+
+  const starU = locs(starProgram, ['uProj','uRes','uCell','uTime','uIntro','uYaw','uPitch','uDist','uPalette','uAtlas']);
+  const knotU = locs(knotProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
+  const swarmU = locs(swarmProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uFrom','uTo','uMorph','uAtlas','uGlowTex']);
+  const auroraU = locs(auroraProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
 
   /* ------------------------------------------------------------------ */
-  /* glyph atlas                                                         */
+  /* textures                                                            */
   /* ------------------------------------------------------------------ */
 
   const ATLAS_CW = 48;
@@ -639,11 +1165,9 @@
     ctx.font = '700 62px "Cascadia Mono","Consolas","Courier New",monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-
     for (let i = 0; i < N; i++) {
       ctx.fillText(RAMP[i], i * ATLAS_CW + ATLAS_CW / 2, 60);
     }
-
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -655,8 +1179,6 @@
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     return tex;
   }
-
-  const atlasTex = makeAtlas();
 
   function makeGlowTexture() {
     const size = 64;
@@ -671,7 +1193,6 @@
     g.addColorStop(1.0, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
-
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -682,24 +1203,23 @@
     return tex;
   }
 
+  const atlasTex = makeAtlas();
   const glowTex = makeGlowTexture();
 
   /* ------------------------------------------------------------------ */
-  /* geometry upload                                                     */
+  /* data + buffers                                                      */
   /* ------------------------------------------------------------------ */
 
-  let data;
+  let knotData, starData, swarmData, auroraData;
   try {
-    data = buildKnot();
+    knotData = buildKnot();
+    starData = buildStars(STAR_COUNT);
+    swarmData = buildSwarm();
+    auroraData = buildAurora();
   } catch (err) {
     fail('Geometry error\n\n' + err.message);
     return;
   }
-
-  glyphCountEl.textContent = data.count.toLocaleString('en-US');
-
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
 
   const quadBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -709,8 +1229,6 @@
     -0.5,  0.5,
      0.5,  0.5
   ]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   function instanceAttr(location, array, size) {
     const buf = gl.createBuffer();
@@ -721,21 +1239,121 @@
     gl.vertexAttribDivisor(location, 1);
   }
 
-  instanceAttr(1, data.positions, 3);
-  instanceAttr(2, data.normals, 3);
-  instanceAttr(3, data.uvs, 2);
-  instanceAttr(4, data.rands, 1);
-  instanceAttr(5, data.kinds, 1);
+  function makeVAO(attrs) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    for (const a of attrs) instanceAttr(a.loc, a.data, a.size);
+    gl.bindVertexArray(null);
+    return vao;
+  }
 
-  gl.bindVertexArray(null);
+  const starVAO = makeVAO([
+    { loc: 1, data: starData.positions, size: 3 },
+    { loc: 2, data: starData.seeds, size: 1 }
+  ]);
+  const knotVAO = makeVAO([
+    { loc: 1, data: knotData.positions, size: 3 },
+    { loc: 2, data: knotData.normals, size: 3 },
+    { loc: 3, data: knotData.uvs, size: 2 },
+    { loc: 4, data: knotData.rands, size: 1 }
+  ]);
+  const swarmVAO = makeVAO([
+    { loc: 1, data: swarmData.p0, size: 3 },
+    { loc: 2, data: swarmData.p1, size: 3 },
+    { loc: 3, data: swarmData.p2, size: 3 },
+    { loc: 4, data: swarmData.p3, size: 3 },
+    { loc: 5, data: swarmData.seeds, size: 1 }
+  ]);
+  const auroraVAO = makeVAO([
+    { loc: 1, data: auroraData.uv, size: 2 },
+    { loc: 2, data: auroraData.seeds, size: 1 }
+  ]);
 
   /* ------------------------------------------------------------------ */
-  /* camera / projection                                                 */
+  /* modes / state                                                       */
   /* ------------------------------------------------------------------ */
 
+  const MODES = {
+    knot: {
+      title: 'TREFOIL',
+      kicker: 'Glyph study · Object 002',
+      desc: 'A real-time ASCII sculpture',
+      meta: 'T(2,3) <span class="cyan">/</span> TORUS KNOT <span class="cyan">/</span> 3 CROSSINGS',
+      status: 'A continuous line, drawn in characters',
+      rest: 'Object rotating',
+      count: knotData.count,
+      dist: 10.4
+    },
+    swarm: {
+      title: 'SWARM',
+      kicker: 'Glyph study · Object 003',
+      desc: 'Eight thousand characters in search of a shape',
+      meta: 'SPHERE <span class="cyan">/</span> KNOT <span class="cyan">/</span> HELIX <span class="cyan">/</span> GALAXY',
+      status: 'A cloud that remembers every shape',
+      rest: 'Shapes in flux',
+      count: swarmData.count,
+      dist: 10.6
+    },
+    aurora: {
+      title: 'AURORA',
+      kicker: 'Glyph study · Object 004',
+      desc: 'A curtain of living characters',
+      meta: `${AURORA_COLS} × ${AURORA_ROWS} <span class="cyan">/</span> GLYPH FIELD <span class="cyan">/</span> FLOW`,
+      status: 'The sky, rendered as text',
+      rest: 'Current flowing',
+      count: auroraData.count,
+      dist: 10.6
+    }
+  };
+
+  let mode = 'knot';
+  let palette = 2;
+  let camDist = 10.4;
+  let portraitBoost = 0;
+  let last = performance.now();
+  let smoothFps = 60;
+  let fpsAccum = 0;
+  let clockTick = 0;
   let cellW = 9;
   let cellH = 14;
   let dpr = 1;
+
+  const state = {
+    time: 0,
+    intro: 0,
+    flare: 0,
+    paused: false,
+    mouseX: 0,
+    mouseY: 0,
+    targetX: 0,
+    targetY: 0
+  };
+
+  let dragging = false;
+  let dragId = null;
+  let dragYaw = 0;
+  let dragPitch = 0;
+  let lastPX = 0;
+  let lastPY = 0;
+
+  // deep link: ?yaw=3.14&pitch=0.8 opens the scene from another side
+  {
+    const q = new URLSearchParams(location.search);
+    if (q.has('yaw')) dragYaw = Number(q.get('yaw')) || 0;
+    if (q.has('pitch')) dragPitch = Math.max(-1.3, Math.min(1.3, Number(q.get('pitch')) || 0));
+  }
+
+  const swarmState = {
+    started: false,
+    from: 0,
+    to: 0,
+    morph: 1,
+    morphStart: 0,
+    nextAt: 0
+  };
 
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2);
@@ -763,77 +1381,157 @@
     cellW = Math.max(7.4, Math.min(11.0, Math.min(w, h) / 90));
     cellH = cellW * 1.58;
 
-    // keep the object in frame on narrow screens
     const aspect = w / h;
     const fov = (aspect < 0.95 ? 58 : aspect < 1.25 ? 48 : 42) * Math.PI / 180;
     proj = perspective(fov, canvas.width / canvas.height, 0.1, 120);
-    camDist = 10.4 + Math.max(0, 1.05 - aspect) * 7.0;
+    portraitBoost = Math.max(0, 1.05 - aspect) * 7.0;
 
     updatePerf();
   }
 
-  /* ------------------------------------------------------------------ */
-  /* state / loop                                                        */
-  /* ------------------------------------------------------------------ */
-
-  const state = {
-    time: 0,
-    intro: 0,
-    flare: 0,
-    paused: false,
-    mouseX: 0,
-    mouseY: 0,
-    targetX: 0,
-    targetY: 0
-  };
-
-  let camDist = 10.4;
-  let palette = 1;
-  let last = performance.now();
-  let smoothFps = 60;
-  let fpsAccum = 0;
-  let clockTick = 0;
-
   function updatePerf() {
     if (!perfEl) return;
+    const info = MODES[mode];
     const ms = 1000 / Math.max(1, smoothFps);
-    perfEl.textContent = `${ms.toFixed(1)} ms · ${data.count.toLocaleString('en-US')} glyphs`;
+    perfEl.textContent = `${ms.toFixed(1)} ms · ${info.count.toLocaleString('en-US')} glyphs`;
   }
+
+  function restingMode() {
+    return state.paused ? 'Time frozen' : MODES[mode].rest;
+  }
+
+  function setFormUI(index) {
+    subtabs.forEach((b, i) => b.classList.toggle('is-active', i === index));
+  }
+
+  function ensureSwarm(now) {
+    if (swarmState.started) return;
+    swarmState.started = true;
+    swarmState.from = 0;
+    swarmState.to = 1;
+    swarmState.morph = 0;
+    swarmState.morphStart = now;
+    swarmState.nextAt = now + 9500;
+    setFormUI(1);
+  }
+
+  function morphTo(target, now) {
+    if (target === swarmState.to) return;
+    swarmState.from = swarmState.to;
+    swarmState.to = target;
+    swarmState.morph = 0;
+    swarmState.morphStart = now;
+    swarmState.nextAt = now + 9500;
+    setFormUI(target);
+  }
+
+  function switchMode(next) {
+    if (!MODES[next] || next === mode) return;
+    mode = next;
+    state.intro = 0;
+    document.body.classList.remove('mode-knot', 'mode-swarm', 'mode-aurora');
+    document.body.classList.add('mode-' + next);
+    tabs.forEach((t) => t.classList.toggle('is-active', t.dataset.mode === next));
+
+    const info = MODES[next];
+    titleEl.textContent = info.title;
+    kickerEl.textContent = info.kicker;
+    descEl.textContent = info.desc;
+    meta1El.innerHTML = info.meta;
+    statusEl.textContent = info.status;
+    glyphCountEl.textContent = info.count.toLocaleString('en-US');
+    modeEl.textContent = state.paused ? 'Time frozen' : info.rest;
+    updatePerf();
+
+    if (next === 'swarm') {
+      ensureSwarm(performance.now());
+    }
+  }
+
+  const PALETTE_NAMES = ['Ember palette', 'Ion palette', 'Tide palette', 'RGB palette', 'B&W palette'];
+  const PALETTE_SHORT = ['Ember', 'Ion', 'Tide', 'RGB', 'B&W'];
+  const PALETTE_CLASSES = ['palette-ember', 'palette-ion', 'palette-tide', 'palette-rgb', 'palette-mono'];
+  let paletteTimer = null;
+  function showPalette() {
+    modeEl.textContent = PALETTE_NAMES[palette];
+    clearTimeout(paletteTimer);
+    paletteTimer = setTimeout(() => { modeEl.textContent = restingMode(); }, 1900);
+  }
+  function updatePaletteClass() {
+    document.body.classList.remove(...PALETTE_CLASSES);
+    document.body.classList.add(PALETTE_CLASSES[palette]);
+    paletteLabelEl.textContent = PALETTE_SHORT[palette];
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* input                                                               */
+  /* ------------------------------------------------------------------ */
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 220));
 
   window.addEventListener('pointermove', (e) => {
+    if (dragging && e.pointerId === dragId) {
+      const dx = e.clientX - lastPX;
+      const dy = e.clientY - lastPY;
+      lastPX = e.clientX;
+      lastPY = e.clientY;
+      dragYaw -= dx * 0.0062;
+      dragPitch -= dy * 0.0050;
+      dragPitch = Math.max(-1.30, Math.min(1.30, dragPitch));
+      return;
+    }
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     state.targetX = (e.clientX / w - 0.5) * 1.7;
     state.targetY = (e.clientY / h - 0.5) * 1.7;
   }, { passive: true });
 
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== dragId) return;
+    try { canvas.releasePointerCapture(dragId); } catch { /* no capture */ }
+    dragging = false;
+    dragId = null;
+    document.body.classList.remove('dragging');
+  }
+
   window.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     if (e.target.closest && e.target.closest('a,button')) return;
+    dragging = true;
+    dragId = e.pointerId;
+    lastPX = e.clientX;
+    lastPY = e.clientY;
+    state.targetX = 0;
+    state.targetY = 0;
     state.flare = 1;
+    document.body.classList.add('dragging');
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* no capture */ }
   });
 
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('blur', endDrag);
+
   window.addEventListener('pointerleave', () => {
+    if (dragging) return;
     state.targetX = 0;
     state.targetY = 0;
   });
 
-  const PALETTE_NAMES = ['Ion palette', 'Ember palette', 'Ice palette'];
-  let paletteTimer = null;
-
-  function restingMode() {
-    return state.paused ? 'Time frozen' : 'Object rotating';
-  }
-  function showPalette() {
-    modeEl.textContent = PALETTE_NAMES[palette];
-    clearTimeout(paletteTimer);
-    paletteTimer = setTimeout(() => { modeEl.textContent = restingMode(); }, 1900);
-  }
+  tabs.forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+  subtabs.forEach((b) => b.addEventListener('click', () => {
+    if (mode !== 'swarm') return;
+    ensureSwarm(performance.now());
+    morphTo(Number(b.dataset.form), performance.now());
+  }));
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Digit1') switchMode('knot');
+    if (e.code === 'Digit2') switchMode('swarm');
+    if (e.code === 'Digit3') switchMode('aurora');
     if (e.code === 'Space') {
       e.preventDefault();
       state.paused = !state.paused;
@@ -844,25 +1542,205 @@
       else document.exitFullscreen?.();
     }
     if (e.code === 'KeyC') {
-      palette = (palette + 1) % 3;
+      palette = (palette + 1) % 5;
+      updatePaletteClass();
       showPalette();
+    }
+    if (e.code === 'KeyR') {
+      dragYaw = 0;
+      dragPitch = 0;
+      state.targetX = 0;
+      state.targetY = 0;
+      modeEl.textContent = restingMode();
     }
     if (e.code === 'KeyH') {
       document.body.classList.toggle('hide-ui');
     }
   });
 
+  /* ------------------------------------------------------------------ */
+  /* camera / draw                                                       */
+  /* ------------------------------------------------------------------ */
+
+  function cameraFor(m) {
+    const t = state.time, mx = state.mouseX, my = state.mouseY;
+    let yaw, pitch, dist;
+
+    if (m === 'swarm') {
+      yaw = 0.80 + t * 0.060;
+      pitch = 0.16;
+      dist = camDist + Math.sin(t * 0.17) * 0.20;
+    } else if (m === 'aurora') {
+      yaw = 0.18 + Math.sin(t * 0.06) * 0.30;
+      pitch = 0.06;
+      dist = camDist + Math.sin(t * 0.11) * 0.20;
+    } else {
+      yaw = 0.55 + t * 0.055;
+      pitch = 0.22;
+      dist = camDist + Math.sin(t * 0.21) * 0.22;
+    }
+
+    yaw += dragYaw + mx * 0.14;
+    pitch += dragPitch + my * 0.09;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch));
+    return { yaw, pitch, dist };
+  }
+
+  function setCommon(U) {
+    gl.uniformMatrix4fv(U.uProj, false, proj);
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform2f(U.uCell, cellW * dpr, cellH * dpr);
+    gl.uniform1f(U.uTime, state.time);
+    gl.uniform1f(U.uIntro, state.intro);
+    gl.uniform1f(U.uFlare, state.flare);
+  }
+
+  function setCamera(U, cam) {
+    gl.uniform1f(U.uYaw, cam.yaw);
+    gl.uniform1f(U.uPitch, cam.pitch);
+    gl.uniform1f(U.uDist, cam.dist);
+  }
+
+  function bindSceneTextures(U) {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.uniform1i(U.uAtlas, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, glowTex);
+    gl.uniform1i(U.uGlowTex, 1);
+  }
+
+  function drawStars(cam) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(starProgram);
+    setCommon(starU);
+    setCamera(starU, cam);
+    gl.uniform1f(starU.uPalette, palette);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.uniform1i(starU.uAtlas, 0);
+    gl.bindVertexArray(starVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, starData.count);
+  }
+
+  function drawKnot(cam) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(knotProgram);
+    setCommon(knotU);
+    setCamera(knotU, cam);
+    gl.uniform1f(knotU.uPalette, palette);
+    gl.uniform1f(knotU.uGlow, 0);
+    bindSceneTextures(knotU);
+    gl.bindVertexArray(knotVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, knotData.count);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(knotU.uGlow, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, knotData.count);
+    gl.uniform1f(knotU.uGlow, 2);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, knotData.count);
+  }
+
+  function drawSwarm(cam) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(swarmProgram);
+    setCommon(swarmU);
+    setCamera(swarmU, cam);
+    gl.uniform1f(swarmU.uPalette, palette);
+    gl.uniform1f(swarmU.uFrom, swarmState.from);
+    gl.uniform1f(swarmU.uTo, swarmState.to);
+    gl.uniform1f(swarmU.uMorph, swarmState.morph);
+    gl.uniform1f(swarmU.uGlow, 0);
+    bindSceneTextures(swarmU);
+    gl.bindVertexArray(swarmVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, swarmData.count);
+    gl.uniform1f(swarmU.uGlow, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, swarmData.count);
+    gl.uniform1f(swarmU.uGlow, 2);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, swarmData.count);
+  }
+
+  function drawAurora(cam) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(auroraProgram);
+    setCommon(auroraU);
+    setCamera(auroraU, cam);
+    gl.uniform1f(auroraU.uPalette, palette);
+    gl.uniform1f(auroraU.uGlow, 0);
+    bindSceneTextures(auroraU);
+    gl.bindVertexArray(auroraVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, auroraData.count);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(auroraU.uGlow, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, auroraData.count);
+    gl.uniform1f(auroraU.uGlow, 2);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, auroraData.count);
+  }
+
+  function draw() {
+    gl.depthMask(true);
+    gl.clearColor(0.006, 0.008, 0.014, 1.0);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.BLEND);
+
+    const cam = cameraFor(mode);
+    drawStars(cam);
+    if (mode === 'knot') drawKnot(cam);
+    else if (mode === 'swarm') drawSwarm(cam);
+    else drawAurora(cam);
+
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.disable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* loop                                                                */
+  /* ------------------------------------------------------------------ */
+
   function render(now) {
     const rawDt = (now - last) / 1000;
     last = now;
     const dt = Math.min(Math.max(rawDt, 0), 0.05);
 
-    if (!state.paused) state.time += dt;
+    if (!state.paused) {
+      state.time += dt;
+    }
     state.intro = Math.min(1, state.intro + dt / 1.25);
     state.flare *= Math.exp(-dt * 2.2);
-
     state.mouseX += (state.targetX - state.mouseX) * Math.min(1, dt * 3.2);
     state.mouseY += (state.targetY - state.mouseY) * Math.min(1, dt * 3.2);
+
+    const targetDist = MODES[mode].dist + portraitBoost;
+    camDist += (targetDist - camDist) * Math.min(1, dt * 3.2);
+
+    if (swarmState.started) {
+      if (state.paused) {
+        swarmState.morphStart += dt * 1000;
+        swarmState.nextAt += dt * 1000;
+      } else if (mode === 'swarm') {
+        const elapsed = now - swarmState.morphStart;
+        const m = Math.min(1, Math.max(0, elapsed / 1700));
+        swarmState.morph = m * m * (3 - 2 * m);
+        if (m >= 1 && now >= swarmState.nextAt) {
+          morphTo((swarmState.to + 1) % 4, now);
+        }
+      }
+    }
 
     draw();
 
@@ -890,61 +1768,13 @@
     requestAnimationFrame(render);
   }
 
-  function draw() {
-    gl.clearColor(0.007, 0.009, 0.016, 1.0);
-    gl.clearDepth(1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-
-    gl.useProgram(program);
-    gl.bindVertexArray(vao);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-    gl.uniform1i(U.atlas, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, glowTex);
-    gl.uniform1i(U.glowTex, 1);
-    gl.uniform1f(U.glow, 0.0);
-    gl.uniformMatrix4fv(U.proj, false, proj);
-    gl.uniform2f(U.res, canvas.width, canvas.height);
-    gl.uniform2f(U.cell, cellW * dpr, cellH * dpr);
-    gl.uniform1f(U.time, state.time);
-    gl.uniform1f(U.intro, state.intro);
-    gl.uniform1f(U.flare, state.flare);
-    gl.uniform1f(U.palette, palette);
-
-    const yaw = 0.55 + state.time * 0.055 + state.mouseX * 0.55;
-    const pitch = 0.22 + state.mouseY * 0.20;
-    gl.uniform1f(U.yaw, yaw);
-    gl.uniform1f(U.pitch, pitch);
-    gl.uniform1f(U.dist, camDist + Math.sin(state.time * 0.21) * 0.22);
-
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.total);
-
-    // additive halo pass
-    gl.disable(gl.DEPTH_TEST);
-    gl.depthMask(false);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.uniform1f(U.glow, 1.0);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.total);
-    gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
-    gl.bindVertexArray(null);
-  }
-
   /* ------------------------------------------------------------------ */
   /* boot                                                                */
   /* ------------------------------------------------------------------ */
 
   try {
     resize();
+    glyphCountEl.textContent = MODES.knot.count.toLocaleString('en-US');
     draw();
   } catch (err) {
     fail('Initialization error\n\n' + err.message);
