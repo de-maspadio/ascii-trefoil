@@ -256,6 +256,7 @@
     .tab i{display:none}
     .subtabs{top:134px;gap:10px}
     .subtab{font-size:7px}
+    .tr .sub,.tr .rule{display:none}
   }
 </style>
 </head>
@@ -902,7 +903,7 @@
     vec3 p = mix(from, to, m);
 
     vec3 axis = normalize(vec3(sin(aSeed * 12.0), 0.6, cos(aSeed * 9.0)));
-    p += cross(p, axis) * arc * (0.18 + 0.28 * aSeed);
+    p += cross(p, axis) * arc * (0.07 + 0.12 * aSeed);
 
     float tt = uTime * (0.35 + aSeed * 0.45);
     p += vec3(sin(tt + aSeed * 30.0), cos(tt * 1.3 + aSeed * 17.0), sin(tt * 0.7 + aSeed * 11.0)) * (0.018 + 0.030 * aSeed);
@@ -1295,7 +1296,7 @@
       status: 'A cloud that remembers every shape',
       rest: 'Shapes in flux',
       count: swarmData.count,
-      dist: 10.6
+      dist: 10.9
     },
     aurora: {
       title: 'AURORA',
