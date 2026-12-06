@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TREFOIL / SWARM / AURORA — real-time ASCII fields</title>
-<meta name="description" content="Three real-time ASCII fields: a trefoil knot, a morphing swarm, and an aurora curtain. WebGL2, 60 fps.">
+<title>TREFOIL / SWARM / AURORA / NEBULAE — real-time ASCII fields</title>
+<meta name="description" content="Four real-time ASCII fields: a trefoil knot, a morphing swarm, an aurora curtain, and true-color nebula clouds. WebGL2, 60 fps.">
 <style>
   :root{
     --ink:#f0e6d2;
@@ -32,6 +32,7 @@
   body.mode-knot{--hot:#ffb26b;--auraA:rgba(36,110,150,.30);--auraB:rgba(52,22,92,.13)}
   body.mode-swarm{--hot:#8fd8ff;--auraA:rgba(45,95,180,.30);--auraB:rgba(110,25,150,.14)}
   body.mode-aurora{--hot:#9bffcf;--auraA:rgba(20,120,110,.28);--auraB:rgba(45,25,120,.14)}
+  body.mode-nebula{--hot:#ffd6a5;--auraA:rgba(120,72,150,.24);--auraB:rgba(20,18,60,.14)}
   body.palette-mono{
     --hot:#e8e8e8;--cyan:#c9c9c9;
     --auraA:rgba(150,160,175,.17);--auraB:rgba(80,82,90,.10);
@@ -87,7 +88,7 @@
   /* chapter tabs */
   .tabs{
     position:fixed;top:34px;left:50%;transform:translateX(-50%);
-    z-index:6;display:flex;gap:30px;align-items:center;
+    z-index:6;display:flex;gap:24px;align-items:center;
     opacity:0;pointer-events:none;transition:opacity 1.2s ease 1s;
   }
   body.ready .tabs{opacity:1;pointer-events:auto}
@@ -104,22 +105,24 @@
   .tab:hover{color:var(--ink)}
   .tab.is-active{color:var(--ink)}
   .tab.is-active::after{background:var(--hot);box-shadow:0 0 8px var(--hot)}
-  .tab:focus-visible,.subtab:focus-visible{outline:1px solid var(--hot);outline-offset:4px}
+  .tab:focus-visible,.subtab:focus-visible,.nebula-tab:focus-visible{outline:1px dotted var(--hot);outline-offset:4px}
 
-  .subtabs{
+  .subtabs,.nebula-tabs{
     position:fixed;top:62px;left:50%;transform:translateX(-50%);
     z-index:6;display:flex;gap:22px;
     opacity:0;visibility:hidden;pointer-events:none;transition:opacity .45s ease;
   }
   body.mode-swarm.ready .subtabs{opacity:1;visibility:visible;pointer-events:auto}
-  .subtab{
+  body.mode-nebula.ready .nebula-tabs{opacity:1;visibility:visible;pointer-events:auto}
+  .subtab,.nebula-tab{
     background:none;border:0;padding:2px 0;cursor:pointer;
     font:inherit;font-size:8px;letter-spacing:.20em;text-transform:uppercase;
-    color:var(--faint);transition:color .25s ease;
+    color:var(--faint);transition:color .25s ease;white-space:nowrap;
   }
-  .subtab:hover{color:var(--dim)}
-  .subtab.is-active{color:var(--hot)}
-  .subtab.is-active::before{content:"· ";color:var(--hot)}
+  .nebula-tab{font-size:8px;letter-spacing:.18em}
+  .subtab:hover,.nebula-tab:hover{color:var(--dim)}
+  .subtab.is-active,.nebula-tab.is-active{color:var(--hot)}
+  .subtab.is-active::before,.nebula-tab.is-active::before{content:"· ";color:var(--hot)}
 
   .hud{
     position:fixed;z-index:5;
@@ -135,7 +138,8 @@
   body.hide-ui .statusline,
   body.hide-ui .frame,
   body.hide-ui .tabs,
-  body.hide-ui .subtabs{opacity:0 !important;pointer-events:none}
+  body.hide-ui .subtabs,
+  body.hide-ui .nebula-tabs{opacity:0 !important;pointer-events:none}
 
   .tl{top:34px;left:38px}
   .tr{top:32px;right:38px;text-align:right}
@@ -232,8 +236,9 @@
   }
 
   @media (max-width:900px){
-    .tabs{top:112px;gap:18px}
+    .tabs{top:112px;gap:15px}
     .subtabs{top:140px;gap:14px}
+    .nebula-tabs{top:140px;gap:12px}
   }
   @media (max-width:720px){
     .tl{top:26px;left:24px}
@@ -256,6 +261,8 @@
     .tab i{display:none}
     .subtabs{top:134px;gap:10px}
     .subtab{font-size:7px}
+    .nebula-tabs{top:134px;gap:9px}
+    .nebula-tab{font-size:7px;letter-spacing:.12em}
     .tr .sub,.tr .rule{display:none}
   }
 </style>
@@ -273,6 +280,16 @@
     <button type="button" class="tab is-active" data-mode="knot"><i>01</i>Trefoil</button>
     <button type="button" class="tab" data-mode="swarm"><i>02</i>Swarm</button>
     <button type="button" class="tab" data-mode="aurora"><i>03</i>Aurora</button>
+    <button type="button" class="tab" data-mode="nebula"><i>04</i>Nebulae</button>
+  </nav>
+
+  <nav class="nebula-tabs" id="nebula-tabs" aria-label="Nebulae">
+    <button type="button" class="nebula-tab is-active" data-nebula="0">Carina</button>
+    <button type="button" class="nebula-tab" data-nebula="1">Orion</button>
+    <button type="button" class="nebula-tab" data-nebula="2">Eagle</button>
+    <button type="button" class="nebula-tab" data-nebula="3">Crab</button>
+    <button type="button" class="nebula-tab" data-nebula="4">Helix</button>
+    <button type="button" class="nebula-tab" data-nebula="5">Ring</button>
   </nav>
 
   <nav class="subtabs" id="subtabs" aria-label="Swarm forms">
@@ -318,7 +335,7 @@
     <div class="boot-inner">
       <div class="boot-mark"></div>
       <b>Weaving glyphs</b>
-      <span class="tiny">3 fields · 60 hz</span>
+      <span class="tiny">4 fields · 60 hz</span>
     </div>
   </div>
 
@@ -345,6 +362,7 @@
   const statusEl = document.getElementById('statusline');
   const tabs = Array.from(document.querySelectorAll('.tab'));
   const subtabs = Array.from(document.querySelectorAll('.subtab'));
+  const nebulaTabs = Array.from(document.querySelectorAll('.nebula-tab'));
 
   const RAMP = " .',:;-=+*#%@";
   const N = RAMP.length; // 13
@@ -355,6 +373,67 @@
   const SWARM_COUNT = 8000;
   const AURORA_COLS = 128;
   const AURORA_ROWS = 48;
+  const NEB_COLS = 200;
+  const NEB_ROWS = 125;
+  const NEB_W = 8.4;
+  const NEB_H = 5.25;
+
+  const NEBULAE = [
+    {
+      file: 'nebulae/carina.jpg',
+      shape: 'wall',
+      name: 'Carina',
+      catalog: 'NGC 3372',
+      distance: '7,500 ly',
+      constellation: 'Carina',
+      credit: 'NASA / ESA / CSA / STScI'
+    },
+    {
+      file: 'nebulae/orion.jpg',
+      shape: 'cavity',
+      name: 'Orion',
+      catalog: 'M42',
+      distance: '1,344 ly',
+      constellation: 'Orion',
+      credit: 'NASA / ESA / STScI'
+    },
+    {
+      file: 'nebulae/eagle.jpg',
+      shape: 'pillars',
+      name: 'Eagle',
+      catalog: 'M16',
+      distance: '5,700 ly',
+      constellation: 'Serpens',
+      credit: 'NASA / ESA / Hubble Heritage'
+    },
+    {
+      file: 'nebulae/crab.jpg',
+      shape: 'shell',
+      name: 'Crab',
+      catalog: 'M1',
+      distance: '6,500 ly',
+      constellation: 'Taurus',
+      credit: 'NASA / ESA / ASU'
+    },
+    {
+      file: 'nebulae/helix.jpg',
+      shape: 'barrel',
+      name: 'Helix',
+      catalog: 'NGC 7293',
+      distance: '655 ly',
+      constellation: 'Aquarius',
+      credit: 'NASA / ESA / NOAO'
+    },
+    {
+      file: 'nebulae/ring.jpg',
+      shape: 'torus',
+      name: 'Ring',
+      catalog: 'M57',
+      distance: '2,600 ly',
+      constellation: 'Lyra',
+      credit: 'NASA / ESA / CSA / STScI'
+    }
+  ];
 
   const gl = canvas.getContext('webgl2', {
     antialias: false,
@@ -635,6 +714,129 @@
       }
     }
     return { uv, seeds, count, cols: AURORA_COLS, rows: AURORA_ROWS };
+  }
+
+  function nebulaDepth(shape, u, v, lum, seed) {
+    const dx = u - 0.5;
+    const dy = v - 0.5;
+    const r = Math.hypot(dx, dy) * 2;
+    let z = 0;
+
+    if (shape === 'wall') {
+      // Carina: a carved molecular wall with a cavity and cliff relief
+      const cavity = Math.exp(-((u - 0.57) ** 2 + (v - 0.54) ** 2) / 0.055);
+      z = 1.15 * Math.sin(u * 4.2 + 0.3) * Math.cos(v * 3.4)
+        - 1.45 * cavity
+        + (lum - 0.4) * 1.7
+        + (seed - 0.5) * 0.35;
+    } else if (shape === 'cavity') {
+      // Orion: a blister carved into a molecular cloud, front and back shell
+      const shell = Math.sqrt(Math.max(0, 1 - Math.min(1, r * r)));
+      z = (seed > 0.5 ? 1 : -1) * shell * 1.85
+        + (lum - 0.4) * 0.8
+        + (seed - 0.5) * 0.22;
+    } else if (shape === 'pillars') {
+      // Eagle: three dense columns standing out of the cloud
+      const env = Math.max(0, Math.min(1, (v - 0.08) / 0.22))
+        * Math.max(0, Math.min(1, (0.98 - v) / 0.22));
+      const c1 = Math.exp(-Math.pow((u - 0.36) / 0.065, 2));
+      const c2 = Math.exp(-Math.pow((u - 0.53) / 0.050, 2));
+      const c3 = Math.exp(-Math.pow((u - 0.68) / 0.060, 2));
+      const columns = c1 + c2 * 1.15 + c3 * 0.9;
+      z = columns * env * (2.0 + 0.8 * Math.sin(v * 10.0))
+        + (lum - 0.4) * 0.7
+        + (seed - 0.5) * 0.38;
+    } else if (shape === 'shell') {
+      // Crab: ellipsoidal supernova shell + equatorial torus + polar jets
+      const rr = Math.hypot(dx, dy * 1.45) * 2;
+      const shell = Math.sqrt(Math.max(0, 1 - Math.min(1, rr * rr)));
+      const torus = Math.exp(-Math.pow((Math.abs(dy) - 0.16) / 0.09, 2))
+        * Math.exp(-Math.pow(dx / 0.40, 2));
+      z = (seed > 0.5 ? 1 : -1) * shell * 1.65
+        + torus * 0.55
+        - Math.exp(-Math.pow(dx / 0.07, 2)) * Math.abs(dy) * 0.35
+        + (lum - 0.4) * 0.6
+        + (seed - 0.5) * 0.2;
+    } else if (shape === 'barrel') {
+      // Helix: a barrel / double-ring planetary nebula with a hollow axis
+      const rr = Math.hypot(dx, dy * 1.1) * 2;
+      const shell = Math.sqrt(Math.max(0, 1 - Math.min(1, rr * rr)));
+      z = (seed > 0.5 ? 1 : -1) * (0.35 + shell * 1.7)
+        - Math.exp(-Math.pow(rr / 0.32, 2)) * 0.8
+        + (lum - 0.4) * 0.5
+        + (seed - 0.5) * 0.25;
+    } else {
+      // Ring: bright torus + bipolar lobes along the line of sight
+      const rr = Math.hypot(dx, dy * 0.92) * 2;
+      const torus = Math.exp(-Math.pow((rr - 0.85) / 0.24, 2));
+      z = (seed > 0.5 ? 1 : -1) * torus * 1.25
+        + dy * 0.85
+        + (lum - 0.4) * 0.6
+        + (seed - 0.5) * 0.3;
+    }
+
+    return z;
+  }
+
+  function buildNebulaData(img, shape) {
+    const c = document.createElement('canvas');
+    c.width = NEB_COLS;
+    c.height = NEB_ROWS;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const inset = 0.035;
+    ctx.drawImage(
+      img,
+      img.width * inset, img.height * inset,
+      img.width * (1 - inset * 2), img.height * (1 - inset * 2),
+      0, 0, NEB_COLS, NEB_ROWS
+    );
+    const d = ctx.getImageData(0, 0, NEB_COLS, NEB_ROWS).data;
+
+    const count = NEB_COLS * NEB_ROWS;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const seeds = new Float32Array(count);
+    const glyphs = new Float32Array(count);
+
+    for (let j = 0; j < NEB_ROWS; j++) {
+      for (let i = 0; i < NEB_COLS; i++) {
+        const k = j * NEB_COLS + i;
+        const p = k * 4;
+        let r = d[p] / 255;
+        let g = d[p + 1] / 255;
+        let b = d[p + 2] / 255;
+
+        r = Math.min(1, Math.pow(r, 0.92) * 1.32);
+        g = Math.min(1, Math.pow(g, 0.92) * 1.32);
+        b = Math.min(1, Math.pow(b, 0.92) * 1.32);
+
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const s = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+        const seed = s - Math.floor(s);
+
+        const u = (i + 0.5) / NEB_COLS;
+        const v = (j + 0.5) / NEB_ROWS;
+        const x = (u - 0.5) * NEB_W;
+        const y = (0.5 - v) * NEB_H;
+        const z = nebulaDepth(shape, u, v, lum, seed);
+
+        positions[k * 3] = x;
+        positions[k * 3 + 1] = y;
+        positions[k * 3 + 2] = z;
+
+        const avg = (r + g + b) / 3;
+        colors[k * 3] = Math.min(1, avg + (r - avg) * 1.08);
+        colors[k * 3 + 1] = Math.min(1, avg + (g - avg) * 1.08);
+        colors[k * 3 + 2] = Math.min(1, avg + (b - avg) * 1.08);
+
+        seeds[k] = seed;
+        glyphs[k] = lum < 0.020
+          ? 0
+          : 1 + Math.floor(Math.min(0.999, Math.pow(lum, 0.78) * 1.06) * 11.0);
+      }
+    }
+
+    return { positions, colors, seeds, glyphs, count };
   }
 
   /* ------------------------------------------------------------------ */
@@ -1103,6 +1305,98 @@
   }
   `;
 
+  const nebulaVS = `#version 300 es
+  precision highp float;
+
+  layout(location=0) in vec2 aCorner;
+  layout(location=1) in vec3 aPos;
+  layout(location=2) in vec3 aColor;
+  layout(location=3) in float aSeed;
+  layout(location=4) in float aGlyph;
+
+  uniform mat4 uProj;
+  uniform vec2 uRes;
+  uniform vec2 uCell;
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uFlare;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uDist;
+  uniform float uGlow;
+
+  out vec2 vCorner;
+  flat out float vGlyph;
+  flat out vec3 vColor;
+  out float vAlpha;
+
+  void main(){
+    vec3 p = aPos;
+    p += vec3(
+      sin(uTime * 0.20 + aSeed * 21.0),
+      cos(uTime * 0.17 + aSeed * 13.0),
+      sin(uTime * 0.23 + aSeed * 7.0)
+    ) * 0.012;
+    p *= 1.0 + 0.010 * sin(uTime * 0.45);
+    p.z += (1.0 - uIntro) * (aSeed - 0.5) * 3.5;
+
+    vec3 ro = vec3(cos(uYaw) * cos(uPitch), sin(uPitch), sin(uYaw) * cos(uPitch)) * uDist;
+    vec3 fwd = normalize(-ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 d = p - ro;
+    vec3 vp = vec3(dot(right, d), dot(up, d), dot(-fwd, d));
+    vec4 clip = uProj * vec4(vp, 1.0);
+    if (clip.w < 0.1) clip = vec4(4.0, 4.0, 4.0, 1.0);
+
+    float tw = 0.88 + 0.12 * sin(uTime * 1.6 + aSeed * 35.0);
+    vec3 col = aColor * (1.04 + 0.16 * tw) * (0.90 + 0.10 * aSeed);
+    col *= 1.0 + uFlare * 0.25;
+    col *= clamp(0.82 + p.z * 0.07, 0.65, 1.15);
+
+    vGlyph = aGlyph;
+    vColor = col;
+    vCorner = aCorner;
+
+    float luma = dot(aColor, vec3(0.299, 0.587, 0.114));
+    float size = (0.64 + 0.72 * luma) * clamp(1.0 + p.z * 0.055, 0.72, 1.28);
+    if (uGlow > 0.5) size = 1.90;
+    clip.xy += aCorner * uCell * size / uRes * 2.0 * clip.w;
+    gl_Position = clip;
+
+    vec2 nuv = vec2(aPos.x / ${NEB_W.toFixed(2)} + 0.5, aPos.y / ${NEB_H.toFixed(2)} + 0.5);
+    float edge =
+      smoothstep(0.0, 0.17, nuv.x) * (1.0 - smoothstep(0.83, 1.0, nuv.x)) *
+      smoothstep(0.0, 0.15, nuv.y) * (1.0 - smoothstep(0.85, 1.0, nuv.y));
+    vAlpha = uIntro * edge * step(0.020, luma);
+  }
+  `;
+
+  const nebulaFS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uAtlas;
+  uniform sampler2D uGlowTex;
+  uniform float uGlow;
+  in vec2 vCorner;
+  flat in float vGlyph;
+  flat in vec3 vColor;
+  in float vAlpha;
+  out vec4 outColor;
+  void main(){
+    if (uGlow > 0.5) {
+      float g = texture(uGlowTex, vCorner + 0.5).r;
+      float b = smoothstep(0.18, 0.90, max(vColor.r, max(vColor.g, vColor.b)));
+      outColor = vec4(vColor * g * 0.012 * b * vAlpha, 1.0);
+      return;
+    }
+    vec2 uv = vec2((vGlyph + 0.5 + vCorner.x * 0.90) / 13.0, 0.5 + vCorner.y * 0.90);
+    float a = texture(uAtlas, uv).a;
+    a = smoothstep(0.24, 0.74, a) * vAlpha;
+    if (a < 0.015) discard;
+    outColor = vec4(min(vColor, vec3(1.8)), a * 0.95);
+  }
+  `;
+
   /* ------------------------------------------------------------------ */
   /* GL setup                                                            */
   /* ------------------------------------------------------------------ */
@@ -1127,12 +1421,13 @@
     return p;
   }
 
-  let starProgram, knotProgram, swarmProgram, auroraProgram;
+  let starProgram, knotProgram, swarmProgram, auroraProgram, nebulaProgram;
   try {
     starProgram = link(starVS, starFS);
     knotProgram = link(knotVS, knotFS);
     swarmProgram = link(swarmVS, swarmFS);
     auroraProgram = link(auroraVS, auroraFS);
+    nebulaProgram = link(nebulaVS, nebulaFS);
   } catch (err) {
     fail('GPU program error\n\n' + err.message);
     return;
@@ -1148,6 +1443,7 @@
   const knotU = locs(knotProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
   const swarmU = locs(swarmProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uFrom','uTo','uMorph','uAtlas','uGlowTex']);
   const auroraU = locs(auroraProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uPalette','uAtlas','uGlowTex']);
+  const nebulaU = locs(nebulaProgram, ['uProj','uRes','uCell','uTime','uIntro','uFlare','uYaw','uPitch','uDist','uGlow','uAtlas','uGlowTex']);
 
   /* ------------------------------------------------------------------ */
   /* textures                                                            */
@@ -1274,6 +1570,51 @@
   ]);
 
   /* ------------------------------------------------------------------ */
+  /* nebula textures                                                     */
+  /* ------------------------------------------------------------------ */
+
+  const nebulaVAOs = new Array(NEBULAE.length).fill(null);
+  let nebulaReady = false;
+  let nebulaLoading = false;
+  let nebulaError = null;
+
+  function loadNebulaImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('could not load ' + src));
+      img.src = src;
+    });
+  }
+
+  async function loadNebulae() {
+    if (nebulaLoading || nebulaReady) return;
+    nebulaLoading = true;
+    await Promise.all(NEBULAE.map(async (n, i) => {
+      try {
+        const img = await loadNebulaImage(n.file);
+        const d = buildNebulaData(img, n.shape);
+        nebulaVAOs[i] = makeVAO([
+          { loc: 1, data: d.positions, size: 3 },
+          { loc: 2, data: d.colors, size: 3 },
+          { loc: 3, data: d.seeds, size: 1 },
+          { loc: 4, data: d.glyphs, size: 1 }
+        ]);
+      } catch (err) {
+        console.warn(err.message);
+      }
+    }));
+    nebulaLoading = false;
+    nebulaReady = nebulaVAOs.some(Boolean);
+    if (!nebulaReady) {
+      nebulaError = 'Nebula images could not be loaded.';
+      console.warn(nebulaError);
+    } else if (mode === 'nebula') {
+      applyNebulaHud();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /* modes / state                                                       */
   /* ------------------------------------------------------------------ */
 
@@ -1307,11 +1648,22 @@
       rest: 'Current flowing',
       count: auroraData.count,
       dist: 10.6
+    },
+    nebula: {
+      title: 'NEBULAE',
+      kicker: 'Deep field · Object 005',
+      desc: 'Carina · NGC 3372 · 7,500 ly',
+      meta: 'CARINA <span class="cyan">/</span> CARINA <span class="cyan">/</span> NASA / ESA / CSA / STScI',
+      status: 'True color · 3D morphological study',
+      rest: 'Nebula drifting',
+      count: NEB_COLS * NEB_ROWS,
+      dist: 10.4
     }
   };
 
   let mode = 'knot';
   let palette = 2;
+  let nebulaIndex = 0;
   let camDist = 10.4;
   let portraitBoost = 0;
   let last = performance.now();
@@ -1405,6 +1757,35 @@
     subtabs.forEach((b, i) => b.classList.toggle('is-active', i === index));
   }
 
+  function setNebulaUI(index) {
+    nebulaTabs.forEach((b, i) => b.classList.toggle('is-active', i === index));
+  }
+
+  function applyNebulaHud() {
+    const n = NEBULAE[nebulaIndex];
+    descEl.textContent = `${n.name} · ${n.catalog} · ${n.distance}`;
+    meta1El.innerHTML = `${n.constellation.toUpperCase()} <span class="cyan">/</span> ${n.credit}`;
+    glyphCountEl.textContent = MODES.nebula.count.toLocaleString('en-US');
+    statusEl.textContent = nebulaReady
+      ? 'True color · 3D morphological study'
+      : 'Sampling photons from the archive…';
+    modeEl.textContent = state.paused
+      ? 'Time frozen'
+      : (nebulaReady ? 'Nebula drifting' : 'Sampling photons…');
+    paletteLabelEl.textContent = 'TRUE';
+    updatePerf();
+  }
+
+  function selectNebula(index) {
+    if (index < 0 || index >= NEBULAE.length) return;
+    nebulaIndex = index;
+    setNebulaUI(index);
+    state.intro = 0;
+    if (mode !== 'nebula') switchMode('nebula');
+    applyNebulaHud();
+    if (!nebulaReady && !nebulaLoading) loadNebulae();
+  }
+
   function ensureSwarm(now) {
     if (swarmState.started) return;
     swarmState.started = true;
@@ -1430,7 +1811,7 @@
     if (!MODES[next] || next === mode) return;
     mode = next;
     state.intro = 0;
-    document.body.classList.remove('mode-knot', 'mode-swarm', 'mode-aurora');
+    document.body.classList.remove('mode-knot', 'mode-swarm', 'mode-aurora', 'mode-nebula');
     document.body.classList.add('mode-' + next);
     tabs.forEach((t) => t.classList.toggle('is-active', t.dataset.mode === next));
 
@@ -1442,10 +1823,16 @@
     statusEl.textContent = info.status;
     glyphCountEl.textContent = info.count.toLocaleString('en-US');
     modeEl.textContent = state.paused ? 'Time frozen' : info.rest;
+    paletteLabelEl.textContent = PALETTE_SHORT[palette];
     updatePerf();
 
     if (next === 'swarm') {
       ensureSwarm(performance.now());
+    }
+    if (next === 'nebula') {
+      setNebulaUI(nebulaIndex);
+      applyNebulaHud();
+      if (!nebulaReady && !nebulaLoading) loadNebulae();
     }
   }
 
@@ -1527,12 +1914,16 @@
     ensureSwarm(performance.now());
     morphTo(Number(b.dataset.form), performance.now());
   }));
+  nebulaTabs.forEach((b) => b.addEventListener('click', () => {
+    selectNebula(Number(b.dataset.nebula));
+  }));
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Digit1') switchMode('knot');
     if (e.code === 'Digit2') switchMode('swarm');
     if (e.code === 'Digit3') switchMode('aurora');
+    if (e.code === 'Digit4') switchMode('nebula');
     if (e.code === 'Space') {
       e.preventDefault();
       state.paused = !state.paused;
@@ -1543,9 +1934,15 @@
       else document.exitFullscreen?.();
     }
     if (e.code === 'KeyC') {
-      palette = (palette + 1) % 5;
-      updatePaletteClass();
-      showPalette();
+      if (mode === 'nebula') {
+        modeEl.textContent = 'True color · locked';
+        clearTimeout(paletteTimer);
+        paletteTimer = setTimeout(() => { modeEl.textContent = restingMode(); }, 1600);
+      } else {
+        palette = (palette + 1) % 5;
+        updatePaletteClass();
+        showPalette();
+      }
     }
     if (e.code === 'KeyR') {
       dragYaw = 0;
@@ -1571,6 +1968,10 @@
       yaw = 0.80 + t * 0.060;
       pitch = 0.16;
       dist = camDist + Math.sin(t * 0.17) * 0.20;
+    } else if (m === 'nebula') {
+      yaw = Math.PI / 2 + 0.02 + Math.sin(t * 0.055) * 0.20;
+      pitch = 0.02 + Math.sin(t * 0.040) * 0.06;
+      dist = camDist + Math.sin(t * 0.090) * 0.20;
     } else if (m === 'aurora') {
       yaw = 0.18 + Math.sin(t * 0.06) * 0.30;
       pitch = 0.06;
@@ -1689,6 +2090,27 @@
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, auroraData.count);
   }
 
+  function drawNebula(cam) {
+    const vao = nebulaVAOs[nebulaIndex];
+    if (!nebulaReady || !vao) return;
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(nebulaProgram);
+    setCommon(nebulaU);
+    setCamera(nebulaU, cam);
+    gl.uniform1f(nebulaU.uGlow, 0);
+    bindSceneTextures(nebulaU);
+    gl.bindVertexArray(vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MODES.nebula.count);
+
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(nebulaU.uGlow, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MODES.nebula.count);
+  }
+
   function draw() {
     gl.depthMask(true);
     gl.clearColor(0.006, 0.008, 0.014, 1.0);
@@ -1701,7 +2123,8 @@
     drawStars(cam);
     if (mode === 'knot') drawKnot(cam);
     else if (mode === 'swarm') drawSwarm(cam);
-    else drawAurora(cam);
+    else if (mode === 'aurora') drawAurora(cam);
+    else drawNebula(cam);
 
     gl.bindVertexArray(null);
     gl.depthMask(true);
@@ -1777,6 +2200,7 @@
     resize();
     glyphCountEl.textContent = MODES.knot.count.toLocaleString('en-US');
     draw();
+    loadNebulae();
   } catch (err) {
     fail('Initialization error\n\n' + err.message);
     return;
